@@ -14,7 +14,7 @@ A single-user recipe manager for Jordan, built to replace the CookBook app. Stat
 ## The week's dinners
 
 - Jordan plans when he presses a button, not on a set day: `#week` (`WeekView.svelte`) offers three themed sets of three dinners (`suggest` in `planner.ts`). The three themes come from different families, so the sets feel unlike each other; each set is picked to cover protein, grains and vegetables, and says when it has no fruit. Library recipes only; dinners from the last three plans or cooked in the last 21 days are left out.
-- The app cannot reach Claude from a button, so it works from the planning index: one record (`type: 'index'`, id `planning-index`) that Claude writes into the data repo. It lists the themes (id, name, family, blurb) and, for each dinner recipe, its themes and food groups. It is planning data beside the recipes, never fields on them. Claude refreshes it when recipes are added (`scripts` in the chat workspace built the first one by hand: 201 dinners, 14 themes; recipes with meat were left out).
+- The app cannot reach Claude from a button, so it works from the planning index: one record (`type: 'index'`, id `planning-index`) that Claude writes into the data repo. It lists the themes (id, name, family, blurb) and, for each dinner recipe, its themes and food groups. It is planning data beside the recipes, never fields on them. Claude refreshes it when recipes are added (`scripts` in the chat workspace built the first one by hand: 201 dinners, 14 themes; recipes with meat were left out. It now lists 264 dinners: the 63 Plenty dinners were added with the book).
 - Sets on offer live only on the device (`kondate.offer`). Choosing one saves a `plan` record (theme, meals, cooked, the sets that were offered, done), which syncs; Claude reads it to build the shopping list and carts. "Cooked" ticks also count on the recipe. Swap replaces one dinner with another of the same theme or one that was offered alongside.
 - `tools/claude.mjs plans <path to a kondate-data clone>` prints the plans and the current plan's ingredient lines.
 
@@ -26,7 +26,9 @@ A single-user recipe manager for Jordan, built to replace the CookBook app. Stat
 
 ## State of the build
 
-- Stage 1 (library) is built: 316 recipes imported from CookBook's YAML export, search, tag and favorite filters, sort, recipe page, editor, bulk select, possible duplicates, recently deleted, backup, sync.
+- Stage 1 (library) is built: 411 recipes (316 imported from CookBook's YAML export, 95 from Ottolenghi's Plenty), search, tag and favorite filters, sort, recipe page, editor, bulk select, possible duplicates, recently deleted, backup, sync.
+- Recipes Claude adds from a cookbook (Plenty was the first; `scripts/plenty_*.py` in the chat workspace): ingredients as printed, the method rewritten in Claude's words, no headnotes or photos, ids `r-<book>-<slug>`, tags for the author and the book plus `Dinner` or `Side Dishes`, the chapter in `source`. Sub-lists ("Sauce:") go after the main list. Only the ones tagged `Dinner` go in the planning index. They are written into `snapshot.json` with a `claude` stamp. Jordan skips recipes built on ingredients he cannot easily buy.
+- A preview build (base `./`) reads `seed.json` on every start, so later additions reach a preview that was already open; edits made in the preview keep their newer stamps.
 - Pictures still point at CookBook's servers (`image` holds the address). They need copying into the data repo before Jordan stops using CookBook.
 - Sync has only been run against a stand-in in Dandori's tests, never from this app against the real API.
 - Built ahead of stage 3: the This week page and the set generator (above). Not built from stage 3: shopping list, pantry, a calendar.
