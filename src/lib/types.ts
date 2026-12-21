@@ -30,7 +30,31 @@ export interface Recipe {
   createdAt: number
 }
 
-export type Entity = Recipe
+export type Group = 'protein' | 'grain' | 'veg' | 'fruit' | 'dairy'
+/** A dinner theme. Sets offered together come from different families, so a week's three choices feel unlike each other. */
+export interface Theme { id: string; name: string; family: string; blurb: string }
+/** Planning data Claude keeps beside the recipes (never inside them): which recipes are dinners, their themes and food groups. */
+export interface PlanIndex {
+  id: Id; type: 'index'; deleted: boolean; _t: Record<string, string>
+  themes: Theme[]
+  recipes: Record<Id, { t: string[]; g: Group[] }>
+  updatedAt: number
+}
+export interface PlanSet { theme: string; name: string; recipes: Id[] }
+/** A chosen set of dinners. Only a chosen set is saved; sets that were offered and passed over are kept inside it for the record. */
+export interface Plan {
+  id: Id; type: 'plan'; deleted: boolean; _t: Record<string, string>
+  createdAt: number
+  theme: string               // theme id
+  name: string                // theme name at the time, so old plans still read well if themes change
+  meals: Id[]
+  cooked: Id[]
+  offered: PlanSet[]
+  done: boolean
+}
+export const INDEX_ID = 'planning-index'
+
+export type Entity = Recipe | PlanIndex | Plan
 export type EntityType = Entity['type']
 
 /** One change: "set these fields of this record". The id is its timestamp, and decides which change wins. */

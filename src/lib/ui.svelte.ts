@@ -2,17 +2,22 @@
 import type { Id } from './types'
 import type { Filter } from './queries'
 
-// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'setup' the settings page.
+// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'week' the week's dinners, 'setup' the settings page.
 const read = () => decodeURIComponent(location.hash.replace(/^#/, ''))
 export const ui = $state({
   route: read(),
+  from: '',                                    // the page a recipe was opened from: 'week' keeps This week underneath it
   filter: { q: '', tags: [], fav: false, mode: 'all', sort: 'name' } as Filter,
   selecting: false,
   picked: [] as Id[],
   editing: null as null | { id: Id | null },   // the editor sheet: an id, or null inside it for a new recipe
   notice: '',
 })
-addEventListener('hashchange', () => { ui.route = read() })
+addEventListener('hashchange', () => {
+  const next = read()
+  ui.from = next.startsWith('r-') ? (ui.route === 'week' ? 'week' : ui.from) : ''
+  ui.route = next
+})
 export function go(route: string): void { if (read() === route) return; location.hash = route }
 export function back(): void { if (history.length > 1 && ui.route) history.back(); else go('') }
 

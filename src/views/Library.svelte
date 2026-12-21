@@ -46,6 +46,7 @@
 <div class="lib">
   <header>
     <h1>Recipes <small>{filtered ? `${shown.length} of ${d.recipes.length}` : d.recipes.length}</small></h1>
+    <button class="btn week" onclick={() => go('week')}><Icon name="week" size={18} /><span class="wide">This week</span></button>
     <button class="icon-btn" class:on={ui.selecting} onclick={() => (ui.selecting ? stopSelecting() : (ui.selecting = true))} aria-label="Select recipes" aria-pressed={ui.selecting} title="Select"><Icon name="select" /></button>
     <button class="icon-btn" onclick={() => (ui.editing = { id: null })} aria-label="New recipe" title="New recipe"><Icon name="plus" /></button>
     <button class="icon-btn" onclick={() => go('setup')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
@@ -126,6 +127,7 @@
   h1 { font-size: 1.6rem; font-weight: 700; flex: 1; letter-spacing: -.01em; }
   h1 small { color: var(--dim); font-size: .9rem; font-weight: 400; margin-left: .4rem; letter-spacing: 0; }
   .icon-btn.on { background: var(--accent); color: var(--on-accent); }
+  .week { margin-right: .3rem; padding: 0 .8rem; }
   .tools { display: flex; gap: .6rem; align-items: center; position: sticky; top: calc(env(safe-area-inset-top) + 3.6rem); z-index: 5; background: var(--bg); padding: .25rem 0 .5rem; }
   .search { flex: 1; display: flex; align-items: center; gap: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0 .75rem; color: var(--dim); min-width: 0; }
   .search:focus-within { border-color: var(--accent); }

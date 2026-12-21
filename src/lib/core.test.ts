@@ -4,7 +4,7 @@ import { Clock } from './hlc'
 import { dupGroups, dupKey, isHeading, minutes, select, servingText, type Filter } from './queries'
 import type { Entity, Op, Recipe } from './types'
 
-const make = (id: string, f: Partial<Recipe>): Recipe => ({ ...blank('recipe', id), ...f })
+const make = (id: string, f: Partial<Recipe>): Recipe => ({ ...(blank('recipe', id) as Recipe), ...f })
 const all: Filter = { q: '', tags: [], fav: false, mode: 'all', sort: 'name' }
 
 describe('merge', () => {

@@ -85,7 +85,7 @@
 </div>
 
 <style>
-  .page-layer { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .page-layer { position: fixed; inset: 0; z-index: 22; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem 6rem; }
   header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; gap: .15rem; padding: calc(env(safe-area-inset-top) + .6rem) 0 .5rem; margin: 0 -.4rem; }
   .icon-btn.hot { color: var(--warn); }

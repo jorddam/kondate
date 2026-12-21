@@ -1,6 +1,7 @@
 // Everything the screens show comes from here, and every edit goes through `commit`, which turns it into change
 // records, applies them, saves them, and remembers how to undo them. Sync sends and receives the same records.
-import type { Change, Entity, Id, Op, Recipe } from './types'
+import type { Change, Entity, Id, Op, Plan, PlanIndex, PlanSet, Recipe } from './types'
+import { INDEX_ID } from './types'
 import { applyOp, applyOps, blank, mergeEntity } from './merge'
 import { Clock } from './hlc'
 import * as db from './db'
@@ -19,26 +20,33 @@ export interface Snapshot {
   deleted: Recipe[]
   byId: Map<Id, Recipe>               // deleted ones included, so a recipe opened from Recently deleted still shows
   tags: { name: string; count: number }[]
+  index: PlanIndex | null             // null until sync has brought the planning themes
+  plans: Plan[]                       // newest first
 }
 let cache: { rev: number; snap: Snapshot } | null = null
 export function data(): Snapshot {
   const at = rev                      // reading it is what makes the screens redraw after a change
   if (cache && cache.rev === at) return cache.snap
   const recipes: Recipe[] = [], deleted: Recipe[] = [], byId = new Map<Id, Recipe>(), counts = new Map<string, number>()
+  const plans: Plan[] = []; let index: PlanIndex | null = null
   for (const e of ents.values()) {
+    if (e.type === 'plan') { if (!e.deleted) plans.push(e); continue }
+    if (e.type === 'index') { if (e.id === INDEX_ID && !e.deleted && e.themes.length) index = e; continue }
     byId.set(e.id, e)
     if (e.deleted) { deleted.push(e); continue }
     recipes.push(e)
     for (const t of e.tags) counts.set(t, (counts.get(t) || 0) + 1)
   }
   const tags = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-  cache = { rev: at, snap: { recipes, deleted, byId, tags } }
+  plans.sort((a, b) => b.createdAt - a.createdAt)
+  cache = { rev: at, snap: { recipes, deleted, byId, tags, index, plans } }
   return cache.snap
 }
 
 export const device = () => dev
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const newId = () => 'r-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
+const rec = (k: Id): Recipe | undefined => { const e = ents.get(k); return e?.type === 'recipe' ? e : undefined }
 const observe = (e: Entity) => { for (const s of Object.values(e._t || {})) clock.observe(s) }
 
 async function persist(entities: Entity[], ops: Op[]): Promise<void> {
@@ -82,17 +90,17 @@ export function dismissUndo(): void { undoState.current = null }
 // ---- what the screens can do ----
 export function saveRecipe(id: Id | null, fields: Partial<Recipe>): Id {
   const k = id ?? newId()
-  const { id: _i, type: _ty, _t: _s, ...rest } = id ? {} as Recipe : blank('recipe', k)
+  const { id: _i, type: _ty, _t: _s, ...rest } = id ? {} as Recipe : blank('recipe', k) as Recipe
   void commit([{ e: 'recipe', k, f: id ? fields : { ...rest, ...fields, createdAt: Date.now() } }])
   return k
 }
 const plural = (n: number, did: string) => n === 1 ? `Recipe ${did}` : `${n} recipes ${did}`
 export function removeRecipes(ids: Id[]): void { void commit(ids.map(k => ({ e: 'recipe' as const, k, f: { deleted: true } })), plural(ids.length, 'deleted')) }
 export function restoreRecipes(ids: Id[]): void { void commit(ids.map(k => ({ e: 'recipe' as const, k, f: { deleted: false } })), plural(ids.length, 'restored')) }
-export function setFavorite(ids: Id[], on: boolean): void { void commit(ids.filter(k => ents.get(k)?.favorite !== on).map(k => ({ e: 'recipe' as const, k, f: { favorite: on } }))) }
+export function setFavorite(ids: Id[], on: boolean): void { void commit(ids.filter(k => rec(k) && rec(k)!.favorite !== on).map(k => ({ e: 'recipe' as const, k, f: { favorite: on } }))) }
 export function setRating(id: Id, rating: number): void { void commit([{ e: 'recipe', k: id, f: { rating } }]) }
 export function markCooked(id: Id): void {
-  const r = ents.get(id); if (!r) return
+  const r = rec(id); if (!r) return
   void commit([{ e: 'recipe', k: id, f: { cookCount: r.cookCount + 1, lastCooked: today() } }], 'Marked as cooked today')
 }
 /** Adds or removes one tag on many recipes. Returns how many changed. */
@@ -100,7 +108,7 @@ export function tagRecipes(ids: Id[], tag: string, add: boolean): number {
   const name = tag.trim(); if (!name) return 0
   const changes: Change[] = []
   for (const k of ids) {
-    const r = ents.get(k); if (!r) continue
+    const r = rec(k); if (!r) continue
     const has = r.tags.includes(name)
     if (add && !has) changes.push({ e: 'recipe', k, f: { tags: [...r.tags, name] } })
     if (!add && has) changes.push({ e: 'recipe', k, f: { tags: r.tags.filter(t => t !== name) } })
@@ -112,7 +120,7 @@ export function tagRecipes(ids: Id[], tag: string, add: boolean): number {
 export function renameTag(from: string, to: string): number {
   const name = to.trim(), changes: Change[] = []
   for (const r of ents.values()) {
-    if (r.deleted || !r.tags.includes(from)) continue
+    if (r.type !== 'recipe' || r.deleted || !r.tags.includes(from)) continue
     const tags = r.tags.flatMap(t => t !== from ? [t] : name && !r.tags.includes(name) ? [name] : [])
     changes.push({ e: 'recipe', k: r.id, f: { tags } })
   }
@@ -120,13 +128,36 @@ export function renameTag(from: string, to: string): number {
   return changes.length
 }
 
+// ---- the week's dinners ----
+const plan = (k: Id): Plan | undefined => { const e = ents.get(k); return e?.type === 'plan' ? e : undefined }
+/** Saves the set the cook picked as the current plan. */
+export function choosePlan(set: PlanSet, offered: PlanSet[]): Id {
+  const k = 'p-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+  void commit([{ e: 'plan', k, f: { deleted: false, createdAt: Date.now(), theme: set.theme, name: set.name, meals: [...set.recipes], cooked: [], offered, done: false } }])
+  return k
+}
+export function swapMeal(id: Id, from: Id, to: Id): void {
+  const p = plan(id); if (!p || !p.meals.includes(from) || p.meals.includes(to)) return
+  void commit([{ e: 'plan', k: id, f: { meals: p.meals.map(m => m === from ? to : m), cooked: p.cooked.filter(c => c !== from) } }], 'Dinner swapped')
+}
+/** Ticks a dinner as cooked, which also counts on the recipe itself; unticking only clears the tick. */
+export function cookMeal(id: Id, recipe: Id): void {
+  const p = plan(id), r = rec(recipe); if (!p) return
+  if (p.cooked.includes(recipe)) { void commit([{ e: 'plan', k: id, f: { cooked: p.cooked.filter(c => c !== recipe) } }]); return }
+  const changes: Change[] = [{ e: 'plan', k: id, f: { cooked: [...p.cooked, recipe] } }]
+  if (r) changes.push({ e: 'recipe', k: recipe, f: { cookCount: r.cookCount + 1, lastCooked: today() } })
+  void commit(changes, 'Marked as cooked today')
+}
+export function finishPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { done: true } }], 'Week finished') }
+export function dropPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { deleted: true } }], 'Plan removed') }
+
 // ---- backup ----
 export function exportBackup(): string { return JSON.stringify({ v: 1, app: 'kondate', savedAt: new Date().toISOString(), entities: [...ents.values()] }) }
 /** Takes in a backup or snapshot file: adds what is missing and updates what the file has newer. Nothing is removed. */
 export async function importBackup(text: string): Promise<number> {
   const j = JSON.parse(text)
   const list = (Array.isArray(j) ? j : j.entities) as Entity[] | undefined
-  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || e.type !== 'recipe')) throw new Error('That file is not a Kondate backup.')
+  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || !['recipe', 'plan', 'index'].includes(e.type))) throw new Error('That file is not a Kondate backup.')
   await receiveEntities(list)
   return list.length
 }
@@ -147,7 +178,7 @@ export async function receive(ops: Op[]): Promise<void> {
 export async function receiveEntities(list: Entity[]): Promise<void> {
   const changed: Entity[] = []
   for (const r of list) {
-    const before = ents.get(r.id), after = mergeEntity(before, { ...blank('recipe', r.id), ...r })
+    const before = ents.get(r.id), after = mergeEntity(before, { ...blank(r.type || 'recipe', r.id), ...r } as Entity)
     observe(r)
     if (after !== before) { ents.set(r.id, after); changed.push(after) }
   }

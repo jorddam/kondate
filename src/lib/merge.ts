@@ -2,7 +2,9 @@
 // when its stamp is newer. Applied in any order, any number of times, the same set of changes gives the same records.
 import type { Entity, EntityType, Id, Op } from './types'
 
-export function blank(_type: EntityType, id: Id): Entity {
+export function blank(type: EntityType, id: Id): Entity {
+  if (type === 'index') return { id, type, deleted: false, _t: {}, themes: [], recipes: {}, updatedAt: 0 }
+  if (type === 'plan') return { id, type, deleted: false, _t: {}, createdAt: 0, theme: '', name: '', meals: [], cooked: [], offered: [], done: false }
   return { id, type: 'recipe', deleted: false, _t: {}, name: '', description: '', servings: null, yieldNote: '', servingsEstimated: false,
     prepMin: null, cookMin: null, otherMin: null, tags: [], ingredients: [], steps: [], notes: '', source: '', rating: 0, favorite: false,
     cookCount: 0, lastCooked: null, image: '', images: [], video: '', nutrition: '', createdAt: 0 }
