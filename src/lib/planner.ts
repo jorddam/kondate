@@ -54,16 +54,19 @@ export function suggest(index: PlanIndex, recipes: Recipe[], plans: Plan[], opt:
   for (const theme of picked) {
     const ids = pool(index, theme.id, live, recent, taken)
     if (ids.length < DINNERS) continue
+    // Covering the food groups decides which trio wins. Ratings and favorites only make a recipe more likely to be drawn
+    // (a five-star favorite about twice as likely as an unrated one), so recipes not yet rated still come up.
+    const weight = ids.map(id => { const r = live.get(id)!; return 1 + r.rating * 0.1 + (r.favorite ? 0.5 : 0) }), total = weight.reduce((a, b) => a + b, 0)
+    const pick = () => { let x = rng() * total; for (let i = 0; i < ids.length; i++) { x -= weight[i]; if (x <= 0) return ids[i] } return ids[ids.length - 1] }
     let best: Id[] = [], bestScore = -Infinity
     for (let n = 0; n < 250; n++) {
       const trio: Id[] = []
-      while (trio.length < DINNERS) { const c = ids[Math.floor(rng() * ids.length)]; if (!trio.includes(c)) trio.push(c) }
+      while (trio.length < DINNERS) { const c = pick(); if (!trio.includes(c)) trio.push(c) }
       const have = new Set<Group>(); let score = rng() * 0.6, withVeg = 0
       for (const id of trio) {
-        const g = index.recipes[id].g, r = live.get(id)!
+        const g = index.recipes[id].g
         for (const x of g) have.add(x)
         if (g.includes('veg')) withVeg++
-        score += r.rating / 10 + (r.favorite ? 0.3 : 0)
       }
       score += CORE.filter(g => have.has(g)).length * 2 + (have.has('fruit') ? 1 : 0) + withVeg * 0.5
       if (new Set(trio.map(id => dupKey(live.get(id)!.name))).size < DINNERS) score -= 5           // two copies of one recipe
