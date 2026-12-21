@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blank } from './merge'
-import { asText, buildList, keyOf, readLine, staples } from './shopping'
+import { asText, buildList, keyOf, readLine, staples, storeOf } from './shopping'
 import type { PantryItem, Recipe, ShopList } from './types'
 
 const recipe = (id: string, name: string, ingredients: string[]) => ({ ...(blank('recipe', id) as Recipe), name, ingredients })
@@ -22,6 +22,9 @@ describe('reading an ingredient line', () => {
     expect(key('Freshly ground black pepper')).toEqual(['black pepper'])
     expect(key('Juice of 1 lemon')).toEqual(key('2 lemons'))
     expect(key('3 tomatoes')).toEqual(key('1 large tomato, diced'))
+    expect(key('4 cloves of garlic, crushed')).toEqual(['garlic']); expect(key('15g whole cloves')).toEqual(['whole clove'])
+    expect(key('2 brown onions, diced')).toEqual(key('1 onion')); expect(key('4 spring onions (scallions), finely sliced')).toEqual(key('2 green onions'))
+    expect(key('4 portions of uncooked ramen noodles')).toEqual(['ramen noodle'])
   })
   it('splits salt and pepper, takes the first of alternatives, and skips headings and water', () => {
     expect(key('Kosher salt and freshly ground black pepper')).toEqual(['salt', 'black pepper'])
@@ -59,5 +62,16 @@ describe('the shopping list', () => {
   })
   it('suggests what the library uses most and the pantry lacks', () => {
     expect(staples(meals, [pantry('salt')], 2)).toEqual([{ name: 'garlic', uses: 2 }, { name: 'olive oil', uses: 1 }])
+  })
+})
+
+describe('where things are bought', () => {
+  it('is Walmart unless told otherwise, and the copied list is grouped by store without what is not bought', () => {
+    const items = buildList([recipe('r1', 'Curry', ['2 onions', '10 fresh curry leaves', '1 teaspoon salt', '200g paneer'])], [], undefined)
+    const stores = { 'curry leaf': 'saraga', salt: 'skip', [items.find(i => i.name.toLowerCase().includes('curry'))!.key]: 'saraga' } as const
+    expect(storeOf('onion', stores)).toBe('walmart')
+    const text = asText(items, stores)
+    expect(text.indexOf('Walmart:')).toBe(0); expect(text).toContain('Saraga:'); expect(text).not.toContain('Kroger:')
+    expect(text.split('Saraga:')[1]).toMatch(/curry/i); expect(text).not.toMatch(/- salt/i)
   })
 })

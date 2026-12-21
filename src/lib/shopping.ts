@@ -2,20 +2,21 @@
 // they name, minus what the pantry holds. Only the cook's decisions are saved (the ShopList record).
 // Reading a line is deliberately rough: it only has to put "2 garlic cloves, minced" and "garlic" on one row.
 // Claude reads the same records from the data repository and does the careful part (sizes, brands) when filling a cart.
-import type { Id, PantryItem, Recipe, ShopList } from './types'
+import type { Id, PantryItem, Recipe, ShopList, Store } from './types'
+import { STORES } from './types'
 import { isHeading, norm } from './queries'
 
 const UNITS = new Set(('cup cups tablespoon tablespoons tbsp tbsps tbs teaspoon teaspoons tsp tsps ounce ounces oz pound pounds lb lbs gram grams kg ml liter liters litre litres quart quarts pint pints ' +
   'can cans jar jars package packages pkg packet packets bunch bunches sprig sprigs pinch pinches dash piece pieces inch inches block blocks head heads stalk stalks slice slices handful handfuls stick sticks ' +
-  'bag bags box container bottle ear ears knob sheet sheets strip strips drop drops splash tin tins cm mm g l c').split(' '))
+  'bag bags box container bottle ear ears knob sheet sheets strip strips drop drops splash tin tins cm mm g l c clove cloves portion portions spoonful spoonfuls').split(' '))
 const LEAD = new Set('of a an the about approximately up to plus or and each x one two three four five six half few several couple amount healthy twist twists sprinkle sprinkling drizzle squeeze'.split(' '))
 const PLAIN = new Set(('heaping scant generous level large medium small big extra fresh freshly finely thinly roughly coarsely chopped diced sliced minced grated shredded peeled trimmed halved quartered crushed ' +
   'ripe raw organic fine sea kosher flaky coarse extra-virgin virgin unsalted packed lightly firmly loosely thin thick cold warm hot lukewarm store-bought homemade plain unsweetened low-sodium reduced-sodium ' +
-  'full-fat cooked drained rinsed canned frozen medium-size good-quality cubed torn pitted seeded cored stemmed shelled softened melted very well steamed toasted regular squeezed flat-leaf').split(' '))
+  'full-fat cooked drained rinsed canned frozen medium-size good-quality cubed torn pitted seeded cored stemmed shelled softened melted very well steamed toasted regular squeezed flat-leaf uncooked').split(' '))
 const AFTER = /\b(for (serving|garnish|garnishing|frying|deep-frying|drizzling|sprinkling|dusting|the pan|greasing|brushing|squeezing|topping|finishing|cooking)|to (serve|taste|garnish|finish)|as needed|plus (more|extra)|divided|optional|cut into|at room temperature)\b.*$/
 const SAME: Record<string, string> = { 'garlic clove': 'garlic', 'clove garlic': 'garlic', 'green onion': 'scallion', 'ground black pepper': 'black pepper', 'ground pepper': 'black pepper', pepper: 'black pepper',
   'black peppercorn': 'black pepper', 'lemon juice': 'lemon', 'lime juice': 'lime', 'lemon zest': 'lemon', 'lime zest': 'lime',
-  'egg yolk': 'egg', 'egg white': 'egg', 'yellow onion': 'onion', 'white onion': 'onion', 'vegetable stock': 'vegetable broth', 'celery stalk': 'celery', 'thyme sprig': 'thyme' }
+  'egg yolk': 'egg', 'egg white': 'egg', 'yellow onion': 'onion', 'white onion': 'onion', 'brown onion': 'onion', 'spring onion': 'scallion', 'vegetable stock': 'vegetable broth', 'celery stalk': 'celery', 'thyme sprig': 'thyme' }
 const KINDS = new Set('purple green red yellow white brown black orange vegan regular light dark sweet hot mild smooth crunchy salted roasted dried ground whole all-purpose cherry grape gluten-free whole-wheat baby fresh'.split(' '))
 const NOT_BOUGHT = new Set(['water', 'ice', 'ice water', 'boiling water', 'ice cube', 'tap water', 'filtered water'])
 const NUMBER = /^[\d¼½¾⅓⅔⅛⅜⅝⅞.,/×x–—-]+(-?(inch|inches|ounce|oz|pound|lb|cm|mm|g|ml))?$/
@@ -95,7 +96,12 @@ export function staples(recipes: Recipe[], pantry: PantryItem[], count = 36): { 
   return [...seen].filter(([k]) => !stock.some(p => covers(p, k))).map(([, v]) => v).sort((a, b) => b.uses - a.uses).slice(0, count)
 }
 
-/** The list as plain text, for a notes app or a message. */
-export function asText(items: ShopItem[]): string {
-  return items.filter(i => i.state === 'need' && !i.got).map(i => '- ' + i.name + (i.lines.length ? ' (' + i.lines.map(l => l.line).join('; ') + ')' : '')).join('\n')
+/** The list as plain text, for a notes app or a message to Claude: grouped by store when stores are given. */
+export function asText(items: ShopItem[], stores?: Record<string, Store>): string {
+  const row = (i: ShopItem) => '- ' + i.name + (i.lines.length ? ' (' + i.lines.map(l => l.line).join('; ') + ')' : '')
+  const open = items.filter(i => i.state === 'need' && !i.got)
+  if (!stores) return open.map(row).join('\n')
+  return STORES.filter(s => s.id !== 'skip').map(s => ({ s, rows: open.filter(i => storeOf(i.key, stores) === s.id) })).filter(g => g.rows.length)
+    .map(g => g.s.name + ':\n' + g.rows.map(row).join('\n')).join('\n\n')
 }
+export const storeOf = (key: string, stores: Record<string, Store>): Store => stores[key] ?? 'walmart'

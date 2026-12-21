@@ -1,6 +1,7 @@
 // Everything the screens show comes from here, and every edit goes through `commit`, which turns it into change
 // records, applies them, saves them, and remembers how to undo them. Sync sends and receives the same records.
-import type { Change, Entity, Id, Op, PantryItem, Plan, PlanIndex, PlanSet, Recipe, ShopList } from './types'
+import type { Change, Entity, Id, Op, PantryItem, Plan, PlanIndex, PlanSet, Recipe, ShopList, Store } from './types'
+import { STORES_ID } from './types'
 import { INDEX_ID, OPEN_LIST } from './types'
 import { keyOf } from './shopping'
 import { applyOp, applyOps, blank, mergeEntity } from './merge'
@@ -25,17 +26,19 @@ export interface Snapshot {
   plans: Plan[]                       // newest first
   pantry: PantryItem[]                // by name
   lists: Map<Id, ShopList>            // by the list's own id: 'l-' + the plan's id, or OPEN_LIST
+  stores: Record<string, Store>       // where each thing is bought, when it is not Walmart
 }
 let cache: { rev: number; snap: Snapshot } | null = null
 export function data(): Snapshot {
   const at = rev                      // reading it is what makes the screens redraw after a change
   if (cache && cache.rev === at) return cache.snap
   const recipes: Recipe[] = [], deleted: Recipe[] = [], byId = new Map<Id, Recipe>(), counts = new Map<string, number>()
-  const plans: Plan[] = [], pantry: PantryItem[] = [], lists = new Map<Id, ShopList>(); let index: PlanIndex | null = null
+  const plans: Plan[] = [], pantry: PantryItem[] = [], lists = new Map<Id, ShopList>(); let index: PlanIndex | null = null; let stores: Record<string, Store> = {}
   for (const e of ents.values()) {
     if (e.type === 'plan') { if (!e.deleted) plans.push(e); continue }
     if (e.type === 'pantry') { if (!e.deleted) pantry.push(e); continue }
     if (e.type === 'list') { if (!e.deleted) lists.set(e.id, e); continue }
+    if (e.type === 'stores') { if (!e.deleted && e.id === STORES_ID) stores = e.where ?? {}; continue }
     if (e.type === 'index') { if (e.id === INDEX_ID && !e.deleted && e.themes.length) index = e; continue }
     byId.set(e.id, e)
     if (e.deleted) { deleted.push(e); continue }
@@ -45,7 +48,7 @@ export function data(): Snapshot {
   const tags = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
   plans.sort((a, b) => b.createdAt - a.createdAt)
   pantry.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-  cache = { rev: at, snap: { recipes, deleted, byId, tags, index, plans, pantry, lists } }
+  cache = { rev: at, snap: { recipes, deleted, byId, tags, index, plans, pantry, lists, stores } }
   return cache.snap
 }
 
@@ -181,13 +184,20 @@ export function editList(plan: Id | null, fields: Partial<Pick<ShopList, 'have' 
   void commit([{ e: 'list', k, f: { ...(ents.has(k) ? {} : { deleted: false, plan }), ...fields, updatedAt: Date.now() } }], label)
 }
 
+/** Remembers where a thing is bought. Walmart is the usual store, so choosing it forgets the entry. */
+export function setStore(key: string, store: Store): void {
+  const e = ents.get(STORES_ID), where = { ...(e?.type === 'stores' ? e.where : {}) }
+  if (store === 'walmart') delete where[key]; else where[key] = store
+  void commit([{ e: 'stores', k: STORES_ID, f: { deleted: false, where, updatedAt: Date.now() } }])
+}
+
 // ---- backup ----
 export function exportBackup(): string { return JSON.stringify({ v: 1, app: 'kondate', savedAt: new Date().toISOString(), entities: [...ents.values()] }) }
 /** Takes in a backup or snapshot file: adds what is missing and updates what the file has newer. Nothing is removed. */
 export async function importBackup(text: string): Promise<number> {
   const j = JSON.parse(text)
   const list = (Array.isArray(j) ? j : j.entities) as Entity[] | undefined
-  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || !['recipe', 'plan', 'index', 'pantry', 'list'].includes(e.type))) throw new Error('That file is not a Kondate backup.')
+  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || !['recipe', 'plan', 'index', 'pantry', 'list', 'stores'].includes(e.type))) throw new Error('That file is not a Kondate backup.')
   await receiveEntities(list)
   return list.length
 }

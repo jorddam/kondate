@@ -76,7 +76,14 @@ export interface ShopList {
 }
 export const OPEN_LIST = 'l-open'
 
-export type Entity = Recipe | PlanIndex | Plan | PantryItem | ShopList
+/** Where each thing is bought, remembered between weeks. Walmart is the usual store, so only the exceptions are kept:
+ *  a key (as on the shopping list) → another store, or 'skip' for something never bought through a cart. */
+export type Store = 'walmart' | 'kroger' | 'saraga' | 'skip'
+export const STORES: { id: Store; name: string }[] = [{ id: 'walmart', name: 'Walmart' }, { id: 'kroger', name: 'Kroger' }, { id: 'saraga', name: 'Saraga' }, { id: 'skip', name: 'Not buying' }]
+export interface StoreMap { id: Id; type: 'stores'; deleted: boolean; _t: Record<string, string>; where: Record<string, Store>; updatedAt: number }
+export const STORES_ID = 'shop-stores'
+
+export type Entity = Recipe | PlanIndex | Plan | PantryItem | ShopList | StoreMap
 export type EntityType = Entity['type']
 
 /** One change: "set these fields of this record". The id is its timestamp, and decides which change wins. */

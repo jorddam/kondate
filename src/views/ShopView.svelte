@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { addPantry, data, editList, listId, setOut } from '../lib/store.svelte'
-  import { asText, buildList, type ShopItem } from '../lib/shopping'
+  import { addPantry, data, editList, listId, setOut, setStore } from '../lib/store.svelte'
+  import { asText, buildList, storeOf, type ShopItem } from '../lib/shopping'
+  import { STORES, type Store } from '../lib/types'
   import { planSubs } from '../lib/subs'
   import { back, go, notify } from '../lib/ui.svelte'
   import type { Recipe } from '../lib/types'
@@ -17,7 +18,9 @@
   const items = $derived(buildList(ex.cook, d.pantry, list, ex.skip))
   const need = $derived(items.filter(i => i.state === 'need'))
   const have = $derived(items.filter(i => i.state === 'have'))
-  const left = $derived(need.filter(i => !i.got).length)
+  // each thing is bought at Walmart unless told otherwise; the choice is remembered for later weeks
+  const groups = $derived(STORES.map(s => ({ s, rows: need.filter(i => storeOf(i.key, d.stores) === s.id) })).filter(g => g.rows.length))
+  const left = $derived(need.filter(i => !i.got && storeOf(i.key, d.stores) !== 'skip').length)
 
   const pid = () => plan?.id ?? null
   const without = (a: string[] | undefined, k: string) => (a ?? []).filter(x => x !== k)
@@ -38,7 +41,7 @@
     typed = ''
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(asText(items)); notify('List copied') } catch { notify('This browser would not copy the list') }
+    try { await navigator.clipboard.writeText(asText(items, d.stores)); notify('List copied') } catch { notify('This browser would not copy the list') }
   }
   const sub = (i: ShopItem) => i.why === 'out' && !i.lines.length ? 'Ran out' : i.why === 'extra' ? 'Added by you' : ''
   let showHave = $state(false)
@@ -63,8 +66,10 @@
   </form>
 
   {#if need.length}
+    {#each groups as g (g.s.id)}
+    <h2 class="store">{g.s.name} <small>{g.rows.length}</small></h2>
     <ul class="rows">
-      {#each need as i (i.key)}
+      {#each g.rows as i (i.key)}
         <li class:got={i.got}>
           <button class="tick" class:on={i.got} onclick={() => tick(i)} aria-pressed={i.got} aria-label={i.got ? `${i.name}: got it` : `Mark ${i.name} as got`}>{#if i.got}<Icon name="check" size={16} />{/if}</button>
           <div class="txt">
@@ -73,11 +78,16 @@
             {#each i.lines as l}<small>{l.line} <span class="from">{l.from}</span></small>{/each}
             {#if i.why === 'out' && i.lines.length}<small class="warn">Your pantry has run out</small>{/if}
           </div>
+          <select class="where" value={g.s.id} onchange={e => setStore(i.key, (e.currentTarget as HTMLSelectElement).value as Store)} aria-label={`Where to buy ${i.name}`}>
+            {#each STORES as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+          </select>
           {#if i.lines.length}<button class="btn ghost" onclick={() => haveIt(i)}>Have it</button>
           {:else}<button class="icon-btn" onclick={() => drop(i)} aria-label={`Take ${i.name} off the list`}><Icon name="close" size={18} /></button>{/if}
         </li>
       {/each}
     </ul>
+    {/each}
+    <p class="hint">To fill a cart, tell Claude in chat: “fill the cart at Walmart”. Claude shows the items and prices first, adds them, and stops at the cart.</p>
     <div class="foot"><button class="btn" onclick={copy}><Icon name="copy" size={18} />Copy the list</button></div>
   {:else if !have.length}
     <div class="empty"><b>Nothing to buy</b>Dinners you pick for the week put their ingredients here.</div>
@@ -108,6 +118,11 @@
 </div></div>
 
 <style>
+  .store { font-size: 1rem; font-weight: 700; color: var(--accent); margin: 1.3rem 0 .2rem; }
+  .store small { color: var(--dim); font-weight: 500; margin-left: .3rem; }
+  .where { flex: none; background: var(--raise); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .4rem; font: inherit; font-size: .85rem; max-width: 7.5rem; }
+  @media (max-width: 480px) { .where { max-width: 5.4rem; font-size: .78rem; padding: .3rem .2rem; } }
+  .hint { color: var(--dim); font-size: .85rem; margin-top: 1rem; max-width: 38rem; }
   .page-layer { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .wrap { max-width: 46rem; margin: 0 auto; padding: 0 1rem 6rem; }
   header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; gap: .3rem; padding: calc(env(safe-area-inset-top) + .6rem) 0 .5rem; margin-left: -.4rem; }

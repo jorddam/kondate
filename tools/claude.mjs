@@ -79,6 +79,19 @@ if (cmd === 'plans') {
   const pantry = pantryAll
   console.log(cur ? `Current plan: ${cur.name}` : 'No current plan.')
   if (cur) { console.log('\nDinners still to cook, with their ingredient lines:'); lines(cur.meals.filter(m => !cur.cooked?.includes(m)), cur) }
+  // Where each thing is bought (keys as on the list). Anything not named here is bought at Walmart.
+  const where = ents.get('shop-stores')?.where ?? {}
+  const by = s => Object.entries(where).filter(([, v]) => v === s).map(([k]) => k)
+  console.log('\nStores: Walmart unless listed. Kroger: ' + (by('kroger').join(', ') || '(none)') + '. Saraga (in person, never in a cart): ' + (by('saraga').join(', ') || '(none)') + '. Not buying: ' + (by('skip').join(', ') || '(none)') + '.')
+  console.log(`
+Jordan's cart rules (21 Dec 2026):
+  1. Walmart is always the first cart. Kroger only for things he has marked Kroger, or when he asks.
+  2. Cheapest product that fits the line. Brand does not matter, store brand or not.
+  3. Size: the one that fits what the week's recipes need. Take a bigger size only when it is much better value:
+     at least 1.75 times the quantity per dollar of the fitting size.
+  4. Nothing found: leave it out and list it. No silent substitutes.
+  5. Show the proposed cart (item, size, quantity, price) in chat before adding anything. Leave what is already in the cart alone.
+  6. Stop at the cart. He picks pickup or delivery and checks out.`)
   const show = (title, a) => console.log(`\n${title}: ${a?.length ? a.join(', ') : '(none)'}`)
   show('Pantry, in stock (leave off the cart unless listed under "buy anyway")', pantry.filter(p => !p.out).map(p => p.name))
   show('Pantry, run out (buy)', pantry.filter(p => p.out).map(p => p.name))
