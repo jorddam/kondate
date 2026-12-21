@@ -91,7 +91,12 @@ Jordan's cart rules (21 Dec 2026):
      at least 1.75 times the quantity per dollar of the fitting size.
   4. Nothing found: leave it out and list it. No silent substitutes.
   5. Show the proposed cart (item, size, quantity, price) in chat before adding anything. Leave what is already in the cart alone.
-  6. Stop at the cart. He picks pickup or delivery and checks out.`)
+  6. Stop at the cart. He picks pickup or delivery and checks out.
+  7. Go slowly. One page load per item, at least 30 seconds apart at Kroger and 15 at Walmart, and no
+     separate pricing pass before the adding pass: price and add from the same search page.
+     Check the cart after every 8 items. If a page says it cannot show items, stop at once, say
+     what is in the cart and what is not, and wait at least an hour before trying again.
+     (21 Dec 2026: about 70 Kroger searches in a few minutes got the tab refused half way through.)`)
   const show = (title, a) => console.log(`\n${title}: ${a?.length ? a.join(', ') : '(none)'}`)
   show('Pantry, in stock (leave off the cart unless listed under "buy anyway")', pantry.filter(p => !p.out).map(p => p.name))
   show('Pantry, run out (buy)', pantry.filter(p => p.out).map(p => p.name))
