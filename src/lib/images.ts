@@ -19,7 +19,7 @@ async function turn<T>(job: () => Promise<T>): Promise<T> {   // a few at a time
 }
 
 // A preview build carries the pictures as a few large pack files beside the page (hundreds of separate files are slow to
-// publish): img/index.json says which pack holds each picture and where.
+// publish): img/index.json says which pack holds each picture and where. A pack is JPEG files end to end, named .jpg only because the preview host goes by content.
 let packIndex: Promise<Record<string, [number, number, number]>> | null = null
 const packs = new Map<number, Promise<ArrayBuffer>>()
 async function fromPack(path: string): Promise<string> {
@@ -28,7 +28,7 @@ async function fromPack(path: string): Promise<string> {
   const at = (await packIndex)[path]
   if (!at) throw new Error('No such picture')
   let pack = packs.get(at[0])
-  if (!pack) { pack = fetch(`${base}img/pack-${at[0]}.bin`).then(r => { if (!r.ok) throw new Error('pack missing'); return r.arrayBuffer() }); packs.set(at[0], pack) }
+  if (!pack) { pack = fetch(`${base}img/pack-${at[0]}.jpg`).then(r => { if (!r.ok) throw new Error('pack missing'); return r.arrayBuffer() }); packs.set(at[0], pack) }
   return URL.createObjectURL(new Blob([(await pack).slice(at[1], at[1] + at[2])], { type: 'image/jpeg' }))
 }
 
