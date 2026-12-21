@@ -18,8 +18,22 @@ async function turn<T>(job: () => Promise<T>): Promise<T> {   // a few at a time
   try { return await job() } finally { running--; waiting.shift()?.() }
 }
 
+// A preview build carries the pictures as a few large pack files beside the page (hundreds of separate files are slow to
+// publish): img/index.json says which pack holds each picture and where.
+let packIndex: Promise<Record<string, [number, number, number]>> | null = null
+const packs = new Map<number, Promise<ArrayBuffer>>()
+async function fromPack(path: string): Promise<string> {
+  const base = import.meta.env.BASE_URL
+  packIndex ??= fetch(base + 'img/index.json').then(r => { if (!r.ok) throw new Error('no pictures here'); return r.json() })
+  const at = (await packIndex)[path]
+  if (!at) throw new Error('No such picture')
+  let pack = packs.get(at[0])
+  if (!pack) { pack = fetch(`${base}img/pack-${at[0]}.bin`).then(r => { if (!r.ok) throw new Error('pack missing'); return r.arrayBuffer() }); packs.set(at[0], pack) }
+  return URL.createObjectURL(new Blob([(await pack).slice(at[1], at[1] + at[2])], { type: 'image/jpeg' }))
+}
+
 async function load(path: string): Promise<string> {
-  if (import.meta.env.BASE_URL === './') return import.meta.env.BASE_URL + path
+  if (import.meta.env.BASE_URL === './') return fromPack(path)
   try { const kept = await kvGet<Blob>('img:' + path); if (kept) return URL.createObjectURL(kept) } catch { /* fetch it instead */ }
   const cfg = syncConfig()
   if (!cfg) throw new Error('Pictures arrive once sync is on.')
