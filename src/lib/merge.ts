@@ -4,12 +4,12 @@ import type { Entity, EntityType, Id, Op } from './types'
 
 export function blank(type: EntityType, id: Id): Entity {
   if (type === 'index') return { id, type, deleted: false, _t: {}, themes: [], recipes: {}, updatedAt: 0 }
-  if (type === 'plan') return { id, type, deleted: false, _t: {}, createdAt: 0, theme: '', name: '', meals: [], cooked: [], offered: [], done: false }
+  if (type === 'plan') return { id, type, deleted: false, _t: {}, createdAt: 0, theme: '', name: '', meals: [], cooked: [], offered: [], done: false, subs: {} }
   if (type === 'pantry') return { id, type, deleted: false, _t: {}, name: '', out: false, createdAt: 0 }
   if (type === 'list') return { id, type, deleted: false, _t: {}, plan: null, have: [], need: [], extra: [], got: [], updatedAt: 0 }
   return { id, type: 'recipe', deleted: false, _t: {}, name: '', description: '', servings: null, yieldNote: '', servingsEstimated: false,
     prepMin: null, cookMin: null, otherMin: null, tags: [], ingredients: [], steps: [], notes: '', source: '', rating: 0, favorite: false,
-    cookCount: 0, lastCooked: null, image: '', images: [], video: '', nutrition: '', createdAt: 0 }
+    cookCount: 0, lastCooked: null, image: '', images: [], video: '', nutrition: '', createdAt: 0, uses: [] }
 }
 
 /** Returns the record after the change (a new object), or the same object when nothing in the change was newer. */

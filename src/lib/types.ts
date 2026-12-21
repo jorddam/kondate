@@ -28,7 +28,13 @@ export interface Recipe {
   video: string
   nutrition: string
   createdAt: number
+  uses?: Use[]                  // ingredient lines that call for another recipe in the library; absent on recipes that call for none
 }
+/** One ingredient line that calls for another recipe ("200 g Japanese Curry Roux", "dashi (any kind)").
+ *  `ids` are the recipes that fill it, the usual one first. `opt`: the line only offers the recipe as an alternative to
+ *  something bought ("agave syrup or Wildflower Cider Syrup"), so a week does not plan to make it unless asked.
+ *  `n`: how many batches of the first recipe the line needs, where the book's amounts say. */
+export interface Use { line: string; ids: Id[]; opt?: boolean; n?: number }
 
 export type Group = 'protein' | 'grain' | 'veg' | 'fruit' | 'dairy'
 /** A dinner theme. Sets offered together come from different families, so a week's three choices feel unlike each other. */
@@ -51,6 +57,7 @@ export interface Plan {
   cooked: Id[]
   offered: PlanSet[]
   done: boolean
+  subs?: Record<Id, Id | ''>  // the cook's say on a recipe the dinners call for, by its usual recipe: another recipe to make instead, or '' for not making it
 }
 export const INDEX_ID = 'planning-index'
 

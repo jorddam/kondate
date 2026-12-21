@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addPantry, data, editList, listId, setOut } from '../lib/store.svelte'
   import { asText, buildList, type ShopItem } from '../lib/shopping'
+  import { planSubs } from '../lib/subs'
   import { back, go, notify } from '../lib/ui.svelte'
   import type { Recipe } from '../lib/types'
   import Icon from '../components/Icon.svelte'
@@ -10,7 +11,10 @@
   // dinners already cooked need no shopping
   const meals = $derived(plan ? plan.meals.filter(id => !plan.cooked.includes(id)).map(id => d.byId.get(id)).filter((r): r is Recipe => !!r && !r.deleted) : [])
   const list = $derived(d.lists.get(listId(plan?.id ?? null)))
-  const items = $derived(buildList(meals, d.pantry, list))
+  // recipes the dinners call for (a dashi, a curry roux) are shopped for too, in place of the line that asks for them
+  const ex = $derived(planSubs(meals, d.byId, plan, d.plans, d.pantry))
+  const making = $derived(ex.subs.filter(s => s.on))
+  const items = $derived(buildList(ex.cook, d.pantry, list, ex.skip))
   const need = $derived(items.filter(i => i.state === 'need'))
   const have = $derived(items.filter(i => i.state === 'have'))
   const left = $derived(need.filter(i => !i.got).length)
@@ -48,7 +52,7 @@
   </header>
 
   {#if plan}
-    <p class="lead">For <b>{plan.name}</b>: {meals.length ? meals.map(r => r.name).join(', ') : 'every dinner is cooked'}.</p>
+    <p class="lead">For <b>{plan.name}</b>: {meals.length ? meals.map(r => r.name).join(', ') : 'every dinner is cooked'}.{#if making.length}{' '}Also making {making.map(s => s.recipe.name).join(', ')}.{/if}</p>
   {:else}
     <p class="lead">No week is planned, so this list holds only what you add and what the pantry ran out of. <button class="link" onclick={() => go('week')}>Plan this week's dinners</button></p>
   {/if}

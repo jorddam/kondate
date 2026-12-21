@@ -57,13 +57,14 @@ export interface ShopItem {
   got: boolean
 }
 /** A pantry item covers a line that names it exactly, or names it with more words in front: "olive oil" covers "light olive oil". */
-const covers = (pantry: string, item: string) => pantry === item || (pantry.includes(' ') && item.endsWith(' ' + pantry))
+export const covers = (pantry: string, item: string) => pantry === item || (pantry.includes(' ') && item.endsWith(' ' + pantry))
 
-export function buildList(meals: Recipe[], pantry: PantryItem[], list: ShopList | undefined): ShopItem[] {
+/** `skip` names lines to leave out: those a recipe made this week replaces (the dashi line, when the dashi is being made). */
+export function buildList(meals: Recipe[], pantry: PantryItem[], list: ShopList | undefined, skip?: Map<string, Set<string>>): ShopItem[] {
   const have = new Set(list?.have ?? []), need = new Set(list?.need ?? []), got = new Set(list?.got ?? [])
   const stock = pantry.map(p => ({ p, key: keyOf(p.name) }))
   const items = new Map<string, ShopItem>()
-  for (const r of meals) for (const line of r.ingredients) for (const { name, key } of readLine(line)) {
+  for (const r of meals) for (const line of r.ingredients) if (!skip?.get(r.id)?.has(line)) for (const { name, key } of readLine(line)) {
     let it = items.get(key)
     if (!it) { it = { key, name, lines: [], state: 'need', why: '', pantry: null, got: got.has(key) }; items.set(key, it) }
     it.lines.push({ recipe: r.id, from: r.name, line })

@@ -22,20 +22,63 @@ if (existsSync(opsDir)) for (const dev of readdirSync(opsDir)) for (const file o
 const name = id => ents.get(id)?.name ?? `(missing ${id})`
 const plans = [...ents.values()].filter(e => e.type === 'plan' && !e.deleted).sort((a, b) => b.createdAt - a.createdAt)
 const cur = plans.find(p => !p.done)
-const lines = (ids) => { for (const m of ids) { const r = ents.get(m); if (!r) continue; console.log(`\n# ${r.name} — serves ${r.servings ?? '?'}${r.servingsEstimated ? ' (estimate)' : ''}`); for (const l of r.ingredients || []) console.log('  ' + l) } }
+const pantryAll = [...ents.values()].filter(e => e.type === 'pantry' && !e.deleted).sort((a, b) => a.name.localeCompare(b.name))
+
+// Recipes the dinners call for (`uses` on a recipe): made as well, unless Jordan said otherwise in the plan (`subs`), said so in
+// an earlier plan, or the line only offers the recipe as an alternative. Same rules as src/lib/subs.ts, except the pantry check,
+// which here is a plain name match (the app reads names more loosely).
+const live = id => { const r = ents.get(id); return r && r.type === 'recipe' && !r.deleted ? r : undefined }
+function expand(mealIds, plan) {
+  const subs = new Map(), cook = [], skip = new Map(), seen = new Set()
+  const older = plans.filter(p => p.id !== plan?.id)
+  const before = key => { for (const p of older) if (p.subs && key in p.subs) return p.subs[key] }
+  const stocked = n => pantryAll.some(p => !p.out && p.name.toLowerCase() === n.toLowerCase())
+  const visit = (r, depth) => {
+    if (seen.has(r.id)) return
+    seen.add(r.id); cook.push(r)
+    for (const u of r.uses ?? []) {
+      if (!r.ingredients.includes(u.line)) continue
+      const options = u.ids.map(live).filter(x => x && x.id !== r.id); if (!options.length) continue
+      const key = options[0].id; let s = subs.get(key)
+      if (!s) {
+        const said = plan?.subs?.[key], was = before(key); let on = true, pick = key, why = ''
+        if (said !== undefined) { on = said !== ''; pick = said || key; why = 'his choice this week' }
+        else if (was !== undefined) { on = was !== ''; pick = was || key; why = 'his choice in an earlier week' }
+        else if (stocked(options[0].name)) { on = false; why = 'in the pantry' }
+        else if (u.opt) { on = false; why = 'the line offers something to buy first' }
+        s = { key, recipe: live(pick) ?? options[0], on, why, calls: [], batches: 0 }; subs.set(key, s)
+      }
+      s.calls.push(`${r.name}: ${u.line}`); if (u.n) s.batches += u.n
+      if (s.on) { if (!skip.has(r.id)) skip.set(r.id, new Map()); skip.get(r.id).set(u.line, s.recipe.name); if (depth < 4) visit(s.recipe, depth + 1) }
+    }
+  }
+  for (const id of mealIds) { const r = live(id); if (r) visit(r, 0) }
+  return { subs: [...subs.values()], cook, skip }
+}
+const lines = (ids, plan) => {
+  const ex = expand(ids, plan), meals = new Set(ids)
+  const show = r => { console.log(`\n# ${r.name} — ${meals.has(r.id) ? `serves ${r.servings ?? '?'}${r.servingsEstimated ? ' (estimate)' : ''}` : 'made for the dinners above'}`)
+    for (const l of r.ingredients ?? []) console.log(ex.skip.get(r.id)?.has(l) ? `  ~ ${l}   [not bought: making ${ex.skip.get(r.id).get(l)}]` : `  - ${l}`) }
+  for (const r of ex.cook.filter(r => meals.has(r.id))) show(r)
+  const made = ex.subs.filter(s => s.on), not = ex.subs.filter(s => !s.on)
+  if (made.length) { console.log('\nAlso making (recipes the dinners call for; not among the three dinners):')
+    for (const s of made) console.log(`  * ${s.recipe.name}${s.batches && s.recipe.id === s.key ? ` — about ${s.batches} batch(es)` : ''}${s.why ? ` (${s.why})` : ''}\n      for ${s.calls.join(' | ')}`)
+    for (const r of ex.cook.filter(r => !meals.has(r.id))) show(r) }
+  if (not.length) { console.log('\nCalled for but NOT being made (buy what the line asks for):'); for (const s of not) console.log(`  * ${s.recipe.name} (${s.why})\n      for ${s.calls.join(' | ')}`) }
+}
 if (cmd === 'plans') {
   if (!plans.length) console.log('No plans yet.')
   for (const p of plans) {
     console.log(`${new Date(p.createdAt).toISOString().slice(0, 10)}  ${p.done ? 'done   ' : 'CURRENT'}  ${p.name}`)
     for (const m of p.meals) console.log(`    ${p.cooked?.includes(m) ? '[x]' : '[ ]'} ${name(m)}  (${m})`)
   }
-  if (cur) { console.log('\nIngredients for the current plan:'); lines(cur.meals) }
+  if (cur) { console.log('\nIngredients for the current plan:'); lines(cur.meals, cur) }
 } else {
   // The app gathers lines under a key (plain words: "olive oil"); the keys below are those. Sizes and brands are for Claude to work out.
   const list = ents.get(cur ? 'l-' + cur.id : 'l-open')
-  const pantry = [...ents.values()].filter(e => e.type === 'pantry' && !e.deleted).sort((a, b) => a.name.localeCompare(b.name))
+  const pantry = pantryAll
   console.log(cur ? `Current plan: ${cur.name}` : 'No current plan.')
-  if (cur) { console.log('\nDinners still to cook, with their ingredient lines:'); lines(cur.meals.filter(m => !cur.cooked?.includes(m))) }
+  if (cur) { console.log('\nDinners still to cook, with their ingredient lines:'); lines(cur.meals.filter(m => !cur.cooked?.includes(m)), cur) }
   const show = (title, a) => console.log(`\n${title}: ${a?.length ? a.join(', ') : '(none)'}`)
   show('Pantry, in stock (leave off the cart unless listed under "buy anyway")', pantry.filter(p => !p.out).map(p => p.name))
   show('Pantry, run out (buy)', pantry.filter(p => p.out).map(p => p.name))

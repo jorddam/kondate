@@ -155,6 +155,11 @@ export function cookMeal(id: Id, recipe: Id): void {
   if (r) changes.push({ e: 'recipe', k: recipe, f: { cookCount: r.cookCount + 1, lastCooked: today() } })
   void commit(changes, 'Marked as cooked today')
 }
+/** The cook's say on a recipe the dinners call for: another recipe's id to make instead, the usual one, or '' for not making it. */
+export function setSub(id: Id, key: Id, value: Id | ''): void {
+  const p = plan(id); if (!p) return
+  void commit([{ e: 'plan', k: id, f: { subs: { ...(p.subs ?? {}), [key]: value } } }])
+}
 export function finishPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { done: true } }], 'Week finished') }
 export function dropPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { deleted: true } }], 'Plan removed') }
 

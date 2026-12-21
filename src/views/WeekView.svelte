@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { choosePlan, cookMeal, data, dropPlan, finishPlan, swapMeal, today } from '../lib/store.svelte'
+  import { choosePlan, cookMeal, data, dropPlan, finishPlan, setSub, swapMeal, today } from '../lib/store.svelte'
+  import { batchText, expand, nextChoice, planSubs, type Sub } from '../lib/subs'
   import { covered, GROUP_NAMES, pool, suggest, type Offer } from '../lib/planner'
   import { minutes, servingText, totalMin } from '../lib/queries'
   import { back, go } from '../lib/ui.svelte'
@@ -42,6 +43,14 @@
   const cover = $derived(current && d.index ? covered(d.index, current.meals) : null)
   const names = (g: Group[]) => g.map(x => GROUP_NAMES[x]).join(', ')
 
+  // recipes the dinners call for (a dashi, a curry roux): made as well as the three dinners, never counted among them
+  const live = (ids: Id[]) => ids.map(rec).filter((r): r is Recipe => !!r && !r.deleted)
+  const subs = $derived(current ? planSubs(live(current.meals.filter(id => !current.cooked.includes(id))), d.byId, current, d.plans, d.pantry).subs : [])
+  const making = $derived(subs.filter(s => s.on)), notMaking = $derived(subs.filter(s => !s.on))
+  const also = (ids: Id[]) => expand(live(ids), d.byId, { stocked: () => false }).subs.filter(s => s.on).map(s => s.recipe.name)
+  const forWhat = (s: Sub) => [...new Set(s.calls.map(c => c.from))].join(', ')
+  const WHY: Record<Sub['why'], string> = { '': '', choice: 'You said you are not making it', before: 'You did not make it last time', pantry: 'In your pantry', optional: 'The recipe gives something to buy first' }
+
   // swapping one dinner: other dinners of the same theme, then anything else that was offered alongside
   let swapping = $state<Id | null>(null)
   const choices = $derived.by(() => {
@@ -82,6 +91,35 @@
           </li>
         {/each}
       </ul>
+      {#if subs.length}
+        <h3 class="also">Also make</h3>
+        <p class="hint first">Recipes these dinners call for. They are on top of the three dinners, and their ingredients are on the shopping list.</p>
+        {#if !making.length}<p class="dim none">Nothing to make ahead this week.</p>{/if}
+        <ul class="subs">
+          {#each making as s (s.key)}
+            <li>
+              <button class="open" onclick={() => go(s.recipe.id)}>
+                <span class="pic"><Photo src={s.recipe.image} name={s.recipe.name} /></span>
+                <span class="txt"><b>{s.recipe.name}</b><small>For {forWhat(s)}{#if s.batches && s.recipe.id === s.key}. About {batchText(s.batches)}{/if}</small></span>
+              </button>
+              {#if s.alts.length}<button class="btn ghost" onclick={() => setSub(current.id, s.key, nextChoice(s))} title={`Or: ${s.alts.map(a => a.name).join(', ')}`}>Use another</button>{/if}
+              <button class="btn ghost" onclick={() => setSub(current.id, s.key, '')}>Not making</button>
+            </li>
+          {/each}
+        </ul>
+        {#if notMaking.length}
+          <details class="skipped"><summary>{notMaking.length} you are not making</summary>
+            <ul class="subs">
+              {#each notMaking as s (s.key)}
+                <li class="off">
+                  <button class="open" onclick={() => go(s.recipe.id)}><span class="txt"><b>{s.recipe.name}</b><small>For {forWhat(s)}. {WHY[s.why]}</small></span></button>
+                  <button class="btn ghost" onclick={() => setSub(current.id, s.key, s.recipe.id)}>Make it</button>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+      {/if}
       <div class="foot">
         <button class="btn" onclick={() => go('shop')}><Icon name="basket" size={18} />Shopping list</button>
         <button class="btn primary" onclick={() => { finishPlan(current.id); armed = false }}>{current.cooked.length === current.meals.length ? 'Finish this week' : 'Finish early'}</button>
@@ -112,6 +150,7 @@
                 {/each}
               </ul>
               <p class="groups">Covers {names(o.groups).toLowerCase()}{#if o.missing.length}<span class="miss">. No {names(o.missing).toLowerCase()}.</span>{/if}</p>
+              {#if also(o.recipes).length}<p class="groups alsoline">Also make: {also(o.recipes).join(', ')}</p>{/if}
               <button class="btn primary" onclick={() => choose(o)}>Cook this set</button>
             </article>
           {/each}
@@ -176,6 +215,18 @@
   .tick.on { background: var(--ok); border-color: var(--ok); color: #0f1a11; }
   .foot { display: flex; gap: .5rem; margin-top: 1.2rem; flex-wrap: wrap; }
   .hint { color: var(--dim); font-size: .85rem; margin-top: .7rem; max-width: 38rem; }
+  .also { font-size: 1.05rem; font-weight: 700; margin-top: 1.8rem; }
+  .hint.first { margin-top: .2rem; margin-bottom: .6rem; }
+  .none { margin: .4rem 0; }
+  .subs { max-width: 44rem; }
+  .subs li { display: flex; align-items: center; gap: .3rem; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .subs li:last-child { border-bottom: 1px solid var(--line); }
+  .subs .open { flex: 1 1 14rem; padding: .6rem 0; }
+  .subs .pic { width: 2.8rem; height: 2.8rem; }
+  .subs li.off .txt b { color: var(--dim); font-weight: 500; }
+  .skipped { max-width: 44rem; margin-top: .8rem; }
+  .skipped summary { cursor: pointer; color: var(--dim); font-size: .9rem; padding: .3rem 0; }
+  .alsoline { margin: -.6rem 0 1rem; color: var(--text); }
   .past { margin-top: 2.5rem; max-width: 44rem; }
   .past h3 { font-size: 1rem; font-weight: 700; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
   .row { display: flex; gap: 1rem; align-items: baseline; padding: .65rem 0; border-bottom: 1px solid var(--line); }

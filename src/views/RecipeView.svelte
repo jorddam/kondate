@@ -1,7 +1,8 @@
 <script lang="ts">
   import { data, markCooked, removeRecipes, restoreRecipes, setFavorite, setRating } from '../lib/store.svelte'
   import { isHeading, minutes, servingText, totalMin } from '../lib/queries'
-  import { ui, back } from '../lib/ui.svelte'
+  import { ui, back, go } from '../lib/ui.svelte'
+  import { usedIn, usesOf } from '../lib/subs'
   import type { Id } from '../lib/types'
   import Icon from '../components/Icon.svelte'
   import Photo from '../components/Photo.svelte'
@@ -15,6 +16,12 @@
   const times = $derived(r ? ([['Prep', r.prepMin], ['Cook', r.cookMin], ['Other', r.otherMin]] as [string, number | null][]).filter(t => t[1]) : [])
   const link = $derived(r && /^https?:\/\//.test(r.source) ? r.source : '')
   const host = $derived.by(() => { try { return link ? new URL(link).hostname.replace(/^www\./, '') : '' } catch { return '' } })
+  // lines that call for another recipe carry a link to it; a link whose line was edited away is still listed at the end
+  const alive = (ids: Id[]) => ids.map(i => data().byId.get(i)).filter(x => x && !x.deleted && x.id !== id).map(x => x!)
+  const links = $derived(r ? usesOf(r).map(u => ({ line: u.line, to: alive(u.ids), at: r.ingredients.includes(u.line) })).filter(u => u.to.length) : [])
+  const linkFor = (line: string) => links.find(u => u.line === line)?.to ?? []
+  const loose = $derived([...new Map(links.filter(u => !u.at).flatMap(u => u.to).map(x => [x.id, x])).values()])
+  const parents = $derived(r ? usedIn(r.id, data().recipes).sort((a, b) => a.name.localeCompare(b.name)) : [])
   function del() { if (!r) return; removeRecipes([r.id]); back() }
 </script>
 
@@ -67,8 +74,10 @@
           <ul>
             {#each r.ingredients as line, i (i)}
               {#if isHeading(line)}<li class="head">{line.replace(/:$/, '')}</li>
-              {:else}<li><button class:done={done[i]} onclick={() => (done[i] = !done[i])} aria-pressed={!!done[i]}><span class="box">{#if done[i]}<Icon name="check" size={14} />{/if}</span><span>{line}</span></button></li>{/if}
+              {:else}<li><button class:done={done[i]} onclick={() => (done[i] = !done[i])} aria-pressed={!!done[i]}><span class="box">{#if done[i]}<Icon name="check" size={14} />{/if}</span><span>{line}</span></button>
+                {#if linkFor(line).length}<div class="uses">{#each linkFor(line) as x (x.id)}<button class="sublink" onclick={() => go(x.id)}><Icon name="link" size={14} />{x.name}</button>{/each}</div>{/if}</li>{/if}
             {/each}
+            {#if loose.length}<li class="head">Also calls for</li><li><div class="uses bare">{#each loose as x (x.id)}<button class="sublink" onclick={() => go(x.id)}><Icon name="link" size={14} />{x.name}</button>{/each}</div></li>{/if}
           </ul>
         </section>
         <section class="steps">
@@ -76,6 +85,7 @@
           {#if !r.steps.length}<p class="dim">No steps are listed. Edit the recipe to add them.</p>{/if}
           <ol>{#each r.steps as s, i (i)}<li>{s}</li>{/each}</ol>
           {#if r.notes}<h2 class="sub">Notes</h2><p class="notes">{r.notes}</p>{/if}
+          {#if parents.length}<h2 class="sub">Used in</h2><div class="uses bare parents">{#each parents as x (x.id)}<button class="sublink" onclick={() => go(x.id)}>{x.name}</button>{/each}</div>{/if}
           {#if r.video}<p><a class="src" href={r.video} target="_blank" rel="noopener noreferrer"><Icon name="link" size={16} />Video</a></p>{/if}
           {#if r.nutrition}<details><summary>Nutrition</summary><p class="notes">{r.nutrition}</p></details>{/if}
         </section>
@@ -114,6 +124,12 @@
   .ing li button.done span:last-child { color: var(--dim); text-decoration: line-through; }
   .box { flex: none; width: 1.15rem; height: 1.15rem; border: 1.500px solid var(--dim); border-radius: 5px; margin-top: .1rem; display: grid; place-items: center; }
   .done .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .ing li:has(.uses) > button { border-bottom: 0; padding-bottom: .2rem; }
+  .uses { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 0 .55rem 1.8rem; border-bottom: 1px solid var(--line); }
+  .uses.bare { padding-left: 0; padding-top: .5rem; border-bottom: 0; }
+  .ing li .uses .sublink, .sublink { width: auto; display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .65rem; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); color: var(--accent); font-size: .85rem; font-weight: 600; text-align: left; line-height: 1.25; border-bottom: 1px solid var(--line); }
+  .sublink:hover { border-color: var(--accent); }
+  .parents { max-width: 44rem; }
   .ing li.head { font-weight: 600; color: var(--accent); font-size: .9rem; padding: 1rem 0 .3rem; }
   .ing li.head:first-child { padding-top: .5rem; }
   .steps ol { counter-reset: step; }
