@@ -54,7 +54,22 @@ export interface Plan {
 }
 export const INDEX_ID = 'planning-index'
 
-export type Entity = Recipe | PlanIndex | Plan
+/** Something kept in the kitchen. A recipe line that names it stays off the shopping list, unless it has run out. */
+export interface PantryItem { id: Id; type: 'pantry'; deleted: boolean; _t: Record<string, string>; name: string; out: boolean; createdAt: number }
+/** The cook's decisions about one shopping list. The lines themselves are worked out from the plan's recipes each time.
+ *  Items are named by their key (see `keyOf` in shopping.ts), which reads as plain words: "olive oil". */
+export interface ShopList {
+  id: Id; type: 'list'; deleted: boolean; _t: Record<string, string>
+  plan: Id | null             // the plan it belongs to; null for the list kept while no week is planned
+  have: Id[]                  // keys ticked "have it" for this shop only
+  need: Id[]                  // keys the pantry holds but the cook wants bought anyway
+  extra: string[]             // things typed in that no recipe asks for
+  got: Id[]                   // keys (or "x:" + an extra) already bought or in the cart
+  updatedAt: number
+}
+export const OPEN_LIST = 'l-open'
+
+export type Entity = Recipe | PlanIndex | Plan | PantryItem | ShopList
 export type EntityType = Entity['type']
 
 /** One change: "set these fields of this record". The id is its timestamp, and decides which change wins. */

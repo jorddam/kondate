@@ -1,7 +1,8 @@
 // Everything the screens show comes from here, and every edit goes through `commit`, which turns it into change
 // records, applies them, saves them, and remembers how to undo them. Sync sends and receives the same records.
-import type { Change, Entity, Id, Op, Plan, PlanIndex, PlanSet, Recipe } from './types'
-import { INDEX_ID } from './types'
+import type { Change, Entity, Id, Op, PantryItem, Plan, PlanIndex, PlanSet, Recipe, ShopList } from './types'
+import { INDEX_ID, OPEN_LIST } from './types'
+import { keyOf } from './shopping'
 import { applyOp, applyOps, blank, mergeEntity } from './merge'
 import { Clock } from './hlc'
 import * as db from './db'
@@ -22,15 +23,19 @@ export interface Snapshot {
   tags: { name: string; count: number }[]
   index: PlanIndex | null             // null until sync has brought the planning themes
   plans: Plan[]                       // newest first
+  pantry: PantryItem[]                // by name
+  lists: Map<Id, ShopList>            // by the list's own id: 'l-' + the plan's id, or OPEN_LIST
 }
 let cache: { rev: number; snap: Snapshot } | null = null
 export function data(): Snapshot {
   const at = rev                      // reading it is what makes the screens redraw after a change
   if (cache && cache.rev === at) return cache.snap
   const recipes: Recipe[] = [], deleted: Recipe[] = [], byId = new Map<Id, Recipe>(), counts = new Map<string, number>()
-  const plans: Plan[] = []; let index: PlanIndex | null = null
+  const plans: Plan[] = [], pantry: PantryItem[] = [], lists = new Map<Id, ShopList>(); let index: PlanIndex | null = null
   for (const e of ents.values()) {
     if (e.type === 'plan') { if (!e.deleted) plans.push(e); continue }
+    if (e.type === 'pantry') { if (!e.deleted) pantry.push(e); continue }
+    if (e.type === 'list') { if (!e.deleted) lists.set(e.id, e); continue }
     if (e.type === 'index') { if (e.id === INDEX_ID && !e.deleted && e.themes.length) index = e; continue }
     byId.set(e.id, e)
     if (e.deleted) { deleted.push(e); continue }
@@ -39,7 +44,8 @@ export function data(): Snapshot {
   }
   const tags = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
   plans.sort((a, b) => b.createdAt - a.createdAt)
-  cache = { rev: at, snap: { recipes, deleted, byId, tags, index, plans } }
+  pantry.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+  cache = { rev: at, snap: { recipes, deleted, byId, tags, index, plans, pantry, lists } }
   return cache.snap
 }
 
@@ -152,13 +158,31 @@ export function cookMeal(id: Id, recipe: Id): void {
 export function finishPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { done: true } }], 'Week finished') }
 export function dropPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { deleted: true } }], 'Plan removed') }
 
+// ---- pantry and shopping list ----
+/** Adds something to the pantry. Adding what is already there (even spelled a little differently) changes nothing. Returns false then. */
+export function addPantry(name: string): boolean {
+  const n = name.trim().replace(/\s+/g, ' '), key = keyOf(n); if (!key) return false
+  const k = 'k-' + key.replace(/\s+/g, '-'), cur = ents.get(k)
+  if (cur && !cur.deleted) return false
+  void commit([{ e: 'pantry', k, f: { deleted: false, name: n, out: false, createdAt: Date.now() } }])
+  return true
+}
+export function setOut(id: Id, out: boolean): void { void commit([{ e: 'pantry', k: id, f: { out } }]) }
+export function removePantry(id: Id): void { void commit([{ e: 'pantry', k: id, f: { deleted: true } }], 'Removed from the pantry') }
+export const listId = (plan: Id | null) => plan ? 'l-' + plan : OPEN_LIST
+/** Changes the decisions kept for a shopping list: pass the fields that change. */
+export function editList(plan: Id | null, fields: Partial<Pick<ShopList, 'have' | 'need' | 'extra' | 'got'>>, label = ''): void {
+  const k = listId(plan)
+  void commit([{ e: 'list', k, f: { ...(ents.has(k) ? {} : { deleted: false, plan }), ...fields, updatedAt: Date.now() } }], label)
+}
+
 // ---- backup ----
 export function exportBackup(): string { return JSON.stringify({ v: 1, app: 'kondate', savedAt: new Date().toISOString(), entities: [...ents.values()] }) }
 /** Takes in a backup or snapshot file: adds what is missing and updates what the file has newer. Nothing is removed. */
 export async function importBackup(text: string): Promise<number> {
   const j = JSON.parse(text)
   const list = (Array.isArray(j) ? j : j.entities) as Entity[] | undefined
-  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || !['recipe', 'plan', 'index'].includes(e.type))) throw new Error('That file is not a Kondate backup.')
+  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || !['recipe', 'plan', 'index', 'pantry', 'list'].includes(e.type))) throw new Error('That file is not a Kondate backup.')
   await receiveEntities(list)
   return list.length
 }

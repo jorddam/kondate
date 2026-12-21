@@ -2,7 +2,7 @@
 import type { Id } from './types'
 import type { Filter } from './queries'
 
-// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'week' the week's dinners, 'setup' the settings page.
+// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'week' the week's dinners, 'shop' the shopping list, 'pantry' the pantry, 'setup' the settings page.
 const read = () => decodeURIComponent(location.hash.replace(/^#/, ''))
 export const ui = $state({
   route: read(),

@@ -83,6 +83,7 @@
         {/each}
       </ul>
       <div class="foot">
+        <button class="btn" onclick={() => go('shop')}><Icon name="basket" size={18} />Shopping list</button>
         <button class="btn primary" onclick={() => { finishPlan(current.id); armed = false }}>{current.cooked.length === current.meals.length ? 'Finish this week' : 'Finish early'}</button>
         <button class="btn ghost danger" onclick={() => { if (!armed) { armed = true; return } dropPlan(current.id); armed = false }}>{armed ? 'Remove this plan?' : 'Remove plan'}</button>
       </div>

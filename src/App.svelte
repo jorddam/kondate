@@ -7,6 +7,8 @@
   import RecipeView from './views/RecipeView.svelte'
   import SettingsView from './views/SettingsView.svelte'
   import WeekView from './views/WeekView.svelte'
+  import ShopView from './views/ShopView.svelte'
+  import PantryView from './views/PantryView.svelte'
   import EditSheet from './components/EditSheet.svelte'
   import Toast from './components/Toast.svelte'
 
@@ -25,6 +27,8 @@
 <!-- the week page stays underneath a recipe opened from it, the same way the library does -->
 {#if ui.route === 'week' || ui.from === 'week'}<WeekView />{/if}
 {#if ui.route.startsWith('r-')}{#key ui.route}<RecipeView id={ui.route} />{/key}
-{:else if ui.route === 'setup'}<SettingsView />{/if}
+{:else if ui.route === 'setup'}<SettingsView />
+{:else if ui.route === 'shop'}<ShopView />
+{:else if ui.route === 'pantry'}<PantryView />{/if}
 {#if ui.editing}{#key ui.editing?.id}<EditSheet id={ui.editing?.id ?? null} />{/key}{/if}
 <Toast />

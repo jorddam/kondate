@@ -47,6 +47,7 @@
   <header>
     <h1>Recipes <small>{filtered ? `${shown.length} of ${d.recipes.length}` : d.recipes.length}</small></h1>
     <button class="btn week" onclick={() => go('week')}><Icon name="week" size={18} /><span class="wide">This week</span></button>
+    <button class="icon-btn" onclick={() => go('shop')} aria-label="Shopping list" title="Shopping list"><Icon name="basket" /></button>
     <button class="icon-btn" class:on={ui.selecting} onclick={() => (ui.selecting ? stopSelecting() : (ui.selecting = true))} aria-label="Select recipes" aria-pressed={ui.selecting} title="Select"><Icon name="select" /></button>
     <button class="icon-btn" onclick={() => (ui.editing = { id: null })} aria-label="New recipe" title="New recipe"><Icon name="plus" /></button>
     <button class="icon-btn" onclick={() => go('setup')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
