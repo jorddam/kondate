@@ -53,3 +53,14 @@ export async function deleteOps(ids: string[]): Promise<void> {
   for (const id of ids) tx.objectStore('ops').delete(id)
   return done(tx)
 }
+
+// Small things kept beside the records: recipe pictures fetched from the data repository, by their path.
+export async function kvGet<T>(k: string): Promise<T | undefined> {
+  const db = await open()
+  return new Promise((resolve, reject) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => resolve(r.result?.v as T | undefined); r.onerror = () => reject(r.error) })
+}
+export async function kvPut(k: string, v: unknown): Promise<void> {
+  const db = await open(), tx = db.transaction('kv', 'readwrite')
+  tx.objectStore('kv').put({ k, v })
+  return done(tx)
+}

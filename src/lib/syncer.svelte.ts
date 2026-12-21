@@ -15,6 +15,8 @@ function config(): (SyncConfig & { borrowed?: boolean }) | null {
   if (own?.token && own?.repo) return own
   return null
 }
+/** The repository and token sync uses, for the other thing that reads the repository: recipe pictures. */
+export const syncConfig = (): SyncConfig | null => config()
 function make(cfg: SyncConfig): Sync {
   return new Sync(cfg, {
     device: store.device(), outbox: store.outbox, sent: store.sent, receive: store.receive, receiveEntities: store.receiveEntities,

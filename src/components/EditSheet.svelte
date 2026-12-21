@@ -63,7 +63,7 @@
     <label><span>Notes</span><textarea id="ed-notes" rows="3" bind:value={notes}></textarea></label>
     <label><span>Introduction</span><textarea id="ed-description" rows="3" bind:value={description}></textarea></label>
     <label><span>Source (book, person or web address)</span><input id="ed-source" type="text" bind:value={source} autocapitalize="off" /></label>
-    <label><span>Picture address</span><input id="ed-image" type="url" bind:value={image} autocapitalize="off" placeholder="https://" /></label>
+    <label><span>Picture address</span><input id="ed-image" type="text" bind:value={image} autocapitalize="off" placeholder="https://" /></label>
     <div class="foot">
       {#if id}<button type="button" class="btn danger" onclick={del}>{armed ? 'Delete this recipe?' : 'Delete'}</button>{/if}
       <span class="grow"></span>
