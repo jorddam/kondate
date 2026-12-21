@@ -60,7 +60,8 @@ export async function init(base: string): Promise<void> {
   clock = new Clock(dev)
   try { for (const e of await db.loadEntities()) { ents.set(e.id, e); observe(e) } } catch { status.memoryOnly = true }
   // A preview build ships its recipes beside the page. The published site has no such file: recipes arrive by sync.
-  if (!ents.size) {
+  // (Also tried while the planning index is missing, so a preview opened before the index existed picks it up.)
+  if (!ents.size || !ents.has(INDEX_ID)) {
     try { const r = await fetch(base + 'seed.json'); if (r.ok) { const list = (await r.json()).entities || []; await receiveEntities(list); status.seeded = list.length } } catch { /* no seed: start empty */ }
   }
   status.ready = true; rev++
