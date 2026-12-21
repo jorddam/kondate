@@ -43,7 +43,7 @@ export interface Theme { id: string; name: string; family: string; blurb: string
 export interface PlanIndex {
   id: Id; type: 'index'; deleted: boolean; _t: Record<string, string>
   themes: Theme[]
-  recipes: Record<Id, { t: string[]; g: Group[] }>
+  recipes: Record<Id, { t: string[]; g: Group[]; k?: string }>   // themes (culinary traditions), food groups, and the kind of dish: soup, pasta, curry…
   updatedAt: number
 }
 export interface PlanSet { theme: string; name: string; recipes: Id[] }

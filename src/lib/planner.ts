@@ -1,5 +1,5 @@
-// Suggests the week's dinners: three themed sets of three, each from a different family of themes, each chosen so the
-// three dinners together cover protein, grains and vegetables. Works from the planning index; changes nothing.
+// Suggests the week's dinners: three sets of three, each set from one culinary tradition and each from a different family
+// of traditions, chosen so the three dinners are different kinds of dish and together cover protein, grains and vegetables. Works from the planning index; changes nothing.
 import type { Group, Id, Plan, PlanIndex, Recipe, Theme } from './types'
 import { dupKey } from './queries'
 
@@ -70,6 +70,10 @@ export function suggest(index: PlanIndex, recipes: Recipe[], plans: Plan[], opt:
       }
       score += CORE.filter(g => have.has(g)).length * 2 + (have.has('fruit') ? 1 : 0) + withVeg * 0.5
       if (new Set(trio.map(id => dupKey(live.get(id)!.name))).size < DINNERS) score -= 5           // two copies of one recipe
+      // A set is tied by its cuisine, never by its dish: three pastas or three soups lose to a pasta, a soup and a bake.
+      // A plain vegetable main ('veg', or no kind recorded) is unlike anything else, itself included.
+      const kinds = new Set(trio.map(id => { const k = index.recipes[id].k; return !k || k === 'veg' ? id : k })).size
+      score += (kinds - 1) * 3 - (kinds === 1 ? 6 : 0)
       if (score > bestScore) { bestScore = score; best = trio }
     }
     for (const id of best) taken.add(id)

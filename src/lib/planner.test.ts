@@ -60,3 +60,15 @@ describe('suggesting the week', () => {
     expect(covered(index, ['r-korean-0', 'r-korean-1'])).toEqual({ groups: ['protein', 'grain', 'veg'], missing: ['fruit'] })
   })
 })
+
+describe('a set is tied by its cuisine, not its dish', () => {
+  it('picks three different kinds of dish even when one kind fills most of the theme', () => {
+    const kinds = ['pasta', 'pasta', 'pasta', 'pasta', 'pasta', 'pasta', 'pasta', 'soup', 'bake', 'rice']
+    const rs: Recipe[] = [], ix = { ...blank('index', 'planning-index'), themes: [{ id: 'italian', family: 'med', name: 'Italian table', blurb: '' }] } as PlanIndex
+    kinds.forEach((k, i) => { const id = `r-it-${i}`; rs.push({ ...(blank('recipe', id) as Recipe), name: `dish ${i}` }); ix.recipes[id] = { t: ['italian'], g: ['protein', 'grain', 'veg'], k } })
+    for (let s = 1; s <= 40; s++) {
+      const [o] = suggest(ix, rs, [], { rng: seeded(s), today })
+      expect(new Set(o.recipes.map(id => ix.recipes[id].k)).size).toBe(3)
+    }
+  })
+})
