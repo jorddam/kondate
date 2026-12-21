@@ -1,0 +1,58 @@
+/* Dark by default; the palette matches Gyokan, Kikitori and Dandori. */
+:root {
+  --bg: #14161a; --panel: #1d2026; --raise: #262a33; --line: #2b2f38; --text: #e9e6df; --dim: #8d919b;
+  --accent: #f2b84b; --on-accent: #1a1509; --warn: #e2725b; --ok: #7fb685;
+  --p1: #e2725b; --p2: #f2b84b; --p3: #6ea8d8; --p4: #6b7079;
+  --kb: 0px;
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+  font-size: 16px; line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-theme="light"] {
+  --bg: #f6f4ef; --panel: #ffffff; --raise: #efece5; --line: #dedad1; --text: #1f2126; --dim: #6b6f78; --p4: #9a9ea8; --on-accent: #1a1509;
+  color-scheme: light;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overscroll-behavior-y: none; }
+#app { height: 100%; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+a { color: var(--accent); }
+h1, h2, h3, p { margin: 0; }
+input, textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; width: 100%; outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
+textarea { resize: none; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { background: var(--raise); padding: .05em .35em; border-radius: 4px; font-size: .9em; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.5rem; padding: 0 .95rem; border-radius: 10px;
+  background: var(--raise); border: 1px solid var(--line); font-weight: 500; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.ghost { background: none; border-color: transparent; color: var(--dim); }
+.btn.danger { color: var(--warn); }
+.btn:disabled { opacity: .45; cursor: default; }
+.icon-btn { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 10px; color: var(--dim); flex: none; }
+.icon-btn:hover { background: var(--raise); color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); font-size: .85rem; white-space: nowrap; }
+.chip.on { border-color: var(--accent); color: var(--accent); }
+.dot { width: .7rem; height: .7rem; border-radius: 50%; flex: none; display: inline-block; }
+.dim { color: var(--dim); }
+.grow { flex: 1; min-width: 0; }
+.rowline { display: flex; align-items: center; gap: .5rem; }
+.empty { color: var(--dim); text-align: center; padding: 3rem 1rem; }
+.empty b { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: .3rem; font-weight: 600; }
+
+/* a page: sticky title bar, then the list */
+.page { max-width: 46rem; margin: 0 auto; padding: 0 1rem 7rem; }
+.page > header { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; align-items: center; gap: .4rem;
+  padding: calc(env(safe-area-inset-top) + .75rem) 0 .6rem; min-height: 3.5rem; }
+.page > header h1 { font-size: 1.45rem; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page > header h1 small { color: var(--dim); font-size: .85rem; font-weight: 400; margin-left: .5rem; }
+.group { margin-top: 1rem; }
+.group > .head { display: flex; align-items: center; gap: .35rem; min-height: 2.4rem; border-bottom: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
+.group > .head .count { color: var(--dim); font-weight: 400; font-size: .85rem; }
+.group > .head .link { color: var(--accent); font-weight: 500; font-size: .9rem; padding: .3rem .4rem; }
+.add-line { display: flex; align-items: center; gap: .55rem; color: var(--dim); padding: .6rem .2rem; width: 100%; text-align: left; }
+.add-line:hover { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

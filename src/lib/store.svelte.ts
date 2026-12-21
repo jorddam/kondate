@@ -1,0 +1,158 @@
+// Everything the screens show comes from here, and every edit goes through `commit`, which turns it into change
+// records, applies them, saves them, and remembers how to undo them. Sync sends and receives the same records.
+import type { Change, Entity, Id, Op, Recipe } from './types'
+import { applyOp, applyOps, blank, mergeEntity } from './merge'
+import { Clock } from './hlc'
+import * as db from './db'
+
+const ents = new Map<Id, Entity>()
+let clock = new Clock('boot')
+let dev = 'boot'
+let memoryOps: Op[] = []            // the outbox when the browser gives the app no storage
+let rev = $state(0)
+export const status = $state({ ready: false, memoryOnly: false, error: '', seeded: 0 })
+export const undoState = $state<{ current: { label: string; back: Change[] } | null }>({ current: null })
+const listeners: (() => void)[] = []
+
+export interface Snapshot {
+  recipes: Recipe[]                   // not deleted
+  deleted: Recipe[]
+  byId: Map<Id, Recipe>               // deleted ones included, so a recipe opened from Recently deleted still shows
+  tags: { name: string; count: number }[]
+}
+let cache: { rev: number; snap: Snapshot } | null = null
+export function data(): Snapshot {
+  const at = rev                      // reading it is what makes the screens redraw after a change
+  if (cache && cache.rev === at) return cache.snap
+  const recipes: Recipe[] = [], deleted: Recipe[] = [], byId = new Map<Id, Recipe>(), counts = new Map<string, number>()
+  for (const e of ents.values()) {
+    byId.set(e.id, e)
+    if (e.deleted) { deleted.push(e); continue }
+    recipes.push(e)
+    for (const t of e.tags) counts.set(t, (counts.get(t) || 0) + 1)
+  }
+  const tags = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+  cache = { rev: at, snap: { recipes, deleted, byId, tags } }
+  return cache.snap
+}
+
+export const device = () => dev
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const newId = () => 'r-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
+const observe = (e: Entity) => { for (const s of Object.values(e._t || {})) clock.observe(s) }
+
+async function persist(entities: Entity[], ops: Op[]): Promise<void> {
+  if (status.memoryOnly) { memoryOps.push(...ops); return }
+  try { await db.save(entities, ops) } catch (e) { memoryOps.push(...ops); status.error = 'This change could not be saved on this device: ' + String((e as Error)?.message || e) }
+}
+
+export async function init(base: string): Promise<void> {
+  try { dev = localStorage.getItem('kondate.device') || '' } catch { dev = '' }
+  if (!dev) { dev = 'd' + Math.random().toString(36).slice(2, 8); try { localStorage.setItem('kondate.device', dev) } catch { /* a new name next time is harmless */ } }
+  clock = new Clock(dev)
+  try { for (const e of await db.loadEntities()) { ents.set(e.id, e); observe(e) } } catch { status.memoryOnly = true }
+  // A preview build ships its recipes beside the page. The published site has no such file: recipes arrive by sync.
+  if (!ents.size) {
+    try { const r = await fetch(base + 'seed.json'); if (r.ok) { const list = (await r.json()).entities || []; await receiveEntities(list); status.seeded = list.length } } catch { /* no seed: start empty */ }
+  }
+  status.ready = true; rev++
+}
+
+async function commit(changes: Change[], label = ''): Promise<void> {
+  if (!changes.length) return
+  const ops: Op[] = [], back: Change[] = [], touched = new Map<Id, Entity>()
+  for (const c of changes) {
+    const cur = ents.get(c.k) as unknown as Record<string, unknown> | undefined
+    const undo: Record<string, unknown> = {}
+    if (!cur) undo.deleted = true                       // undoing a new recipe removes it again
+    else for (const f of Object.keys(c.f)) undo[f] = cur[f]
+    back.push({ e: c.e, k: c.k, f: undo })
+    const op: Op = { id: clock.next(), ...c }
+    const after = applyOp(ents.get(c.k), op)
+    ents.set(c.k, after); touched.set(c.k, after); ops.push(op)
+  }
+  rev++
+  undoState.current = label ? { label, back: back.reverse() } : null
+  await persist([...touched.values()], ops)
+  for (const l of listeners) l()
+}
+export function undo(): void { const u = undoState.current; if (u) void commit(u.back) }
+export function dismissUndo(): void { undoState.current = null }
+
+// ---- what the screens can do ----
+export function saveRecipe(id: Id | null, fields: Partial<Recipe>): Id {
+  const k = id ?? newId()
+  const { id: _i, type: _ty, _t: _s, ...rest } = id ? {} as Recipe : blank('recipe', k)
+  void commit([{ e: 'recipe', k, f: id ? fields : { ...rest, ...fields, createdAt: Date.now() } }])
+  return k
+}
+const plural = (n: number, did: string) => n === 1 ? `Recipe ${did}` : `${n} recipes ${did}`
+export function removeRecipes(ids: Id[]): void { void commit(ids.map(k => ({ e: 'recipe' as const, k, f: { deleted: true } })), plural(ids.length, 'deleted')) }
+export function restoreRecipes(ids: Id[]): void { void commit(ids.map(k => ({ e: 'recipe' as const, k, f: { deleted: false } })), plural(ids.length, 'restored')) }
+export function setFavorite(ids: Id[], on: boolean): void { void commit(ids.filter(k => ents.get(k)?.favorite !== on).map(k => ({ e: 'recipe' as const, k, f: { favorite: on } }))) }
+export function setRating(id: Id, rating: number): void { void commit([{ e: 'recipe', k: id, f: { rating } }]) }
+export function markCooked(id: Id): void {
+  const r = ents.get(id); if (!r) return
+  void commit([{ e: 'recipe', k: id, f: { cookCount: r.cookCount + 1, lastCooked: today() } }], 'Marked as cooked today')
+}
+/** Adds or removes one tag on many recipes. Returns how many changed. */
+export function tagRecipes(ids: Id[], tag: string, add: boolean): number {
+  const name = tag.trim(); if (!name) return 0
+  const changes: Change[] = []
+  for (const k of ids) {
+    const r = ents.get(k); if (!r) continue
+    const has = r.tags.includes(name)
+    if (add && !has) changes.push({ e: 'recipe', k, f: { tags: [...r.tags, name] } })
+    if (!add && has) changes.push({ e: 'recipe', k, f: { tags: r.tags.filter(t => t !== name) } })
+  }
+  void commit(changes, changes.length ? `${add ? 'Tagged' : 'Untagged'} ${changes.length} recipe${changes.length === 1 ? '' : 's'}` : '')
+  return changes.length
+}
+/** Renames a tag everywhere; renaming onto an existing tag merges the two. An empty new name removes the tag. */
+export function renameTag(from: string, to: string): number {
+  const name = to.trim(), changes: Change[] = []
+  for (const r of ents.values()) {
+    if (r.deleted || !r.tags.includes(from)) continue
+    const tags = r.tags.flatMap(t => t !== from ? [t] : name && !r.tags.includes(name) ? [name] : [])
+    changes.push({ e: 'recipe', k: r.id, f: { tags } })
+  }
+  void commit(changes, changes.length ? (name ? `Renamed on ${changes.length} recipes` : `Removed from ${changes.length} recipes`) : '')
+  return changes.length
+}
+
+// ---- backup ----
+export function exportBackup(): string { return JSON.stringify({ v: 1, app: 'kondate', savedAt: new Date().toISOString(), entities: [...ents.values()] }) }
+/** Takes in a backup or snapshot file: adds what is missing and updates what the file has newer. Nothing is removed. */
+export async function importBackup(text: string): Promise<number> {
+  const j = JSON.parse(text)
+  const list = (Array.isArray(j) ? j : j.entities) as Entity[] | undefined
+  if (!Array.isArray(list) || list.some(e => !e || typeof e.id !== 'string' || e.type !== 'recipe')) throw new Error('That file is not a Kondate backup.')
+  await receiveEntities(list)
+  return list.length
+}
+
+// ---- what sync needs ----
+export async function outbox(): Promise<Op[]> { if (status.memoryOnly) return [...memoryOps]; try { return [...await db.loadOps(), ...memoryOps] } catch { return [...memoryOps] } }
+export async function sent(ids: string[]): Promise<void> {
+  const gone = new Set(ids); memoryOps = memoryOps.filter(o => !gone.has(o.id))
+  if (!status.memoryOnly) try { await db.deleteOps(ids) } catch { /* they are sent again next time, which is harmless */ }
+}
+export async function receive(ops: Op[]): Promise<void> {
+  for (const o of ops) clock.observe(o.id)
+  const touched = applyOps(ents, ops)
+  if (!touched.size) return
+  rev++
+  if (!status.memoryOnly) try { await db.save([...touched].map(k => ents.get(k)!), []) } catch { /* still in memory; the next sync brings them again */ }
+}
+export async function receiveEntities(list: Entity[]): Promise<void> {
+  const changed: Entity[] = []
+  for (const r of list) {
+    const before = ents.get(r.id), after = mergeEntity(before, { ...blank('recipe', r.id), ...r })
+    observe(r)
+    if (after !== before) { ents.set(r.id, after); changed.push(after) }
+  }
+  if (!changed.length) return
+  rev++
+  if (!status.memoryOnly) try { await db.save(changed, []) } catch { status.memoryOnly = true }
+}
+export function onLocalChange(fn: () => void): void { listeners.push(fn) }
