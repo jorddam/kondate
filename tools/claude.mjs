@@ -92,7 +92,7 @@ Jordan's cart rules (21 Dec 2026):
   4. Nothing found: leave it out and list it. No silent substitutes.
   5. Show the proposed cart (item, size, quantity, price) in chat before adding anything. Leave what is already in the cart alone.
   6. Stop at the cart. He picks pickup or delivery and checks out.
-  7. Go slowly. One page load per item, at least 30 seconds apart at Kroger and 15 at Walmart, and no
+  7. Go slowly. One page load per item, at least 60 seconds apart at Kroger (30 was refused again after 16 loads) and 15 at Walmart, and no
      separate pricing pass before the adding pass: price and add from the same search page.
      Check the cart after every 8 items. If a page says it cannot show items, stop at once, say
      what is in the cart and what is not, and wait at least an hour before trying again.
