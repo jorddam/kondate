@@ -6,8 +6,10 @@
   import type { Id } from '../lib/types'
   import Icon from '../components/Icon.svelte'
   import Photo from '../components/Photo.svelte'
+  import Timers from '../components/Timers.svelte'
 
-  let { id }: { id: Id } = $props()
+  // covered: the cooking view is open on top, so nothing here takes the keyboard
+  let { id, covered = false }: { id: Id; covered?: boolean } = $props()
   const r = $derived(data().byId.get(id))
   // ticks while cooking are for this visit only; they are not saved
   let done = $state<Record<number, boolean>>({})
@@ -25,7 +27,7 @@
   function del() { if (!r) return; removeRecipes([r.id]); back() }
 </script>
 
-<div class="page-layer">
+<div class="page-layer" inert={covered}>
   {#if !r}
     <div class="wrap"><header><button class="icon-btn" onclick={back} aria-label="Back to recipes"><Icon name="left" /></button></header>
       <div class="empty"><b>This recipe is not on this device</b>It may have been removed, or sync has not brought it in yet.</div></div>
@@ -41,6 +43,7 @@
           <button class="icon-btn" onclick={() => (ui.editing = { id: r.id })} aria-label="Edit recipe"><Icon name="edit" /></button>
           <button class="icon-btn" onclick={del} aria-label="Delete recipe"><Icon name="trash" /></button>
         {/if}
+        <div class="timerline"><Timers /></div>
       </header>
 
       {#if r.deleted}<p class="gone">This recipe is deleted. Restore it to bring it back to your library.</p>{/if}
@@ -60,6 +63,7 @@
             {/each}
             {#if !r.deleted}<button class="btn cooked" onclick={() => markCooked(r.id)}><Icon name="pot" size={18} />Cooked today</button>{/if}
           </div>
+          {#if r.steps.length}<button class="btn primary start" onclick={() => go('c-' + r.id)}><Icon name="play" size={18} />Start recipe</button>{/if}
           {#if r.tags.length}<div class="tags">{#each r.tags as t (t)}<span class="chip">{t}</span>{/each}</div>{/if}
           {#if link}<a class="src" href={link} target="_blank" rel="noopener noreferrer"><Icon name="link" size={16} />{host || 'Source'}</a>{:else if r.source}<p class="src dim">{r.source}</p>{/if}
         </div>
@@ -97,8 +101,10 @@
 <style>
   .page-layer { position: fixed; inset: 0; z-index: 22; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem 6rem; }
-  header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; gap: .15rem; padding: calc(env(safe-area-inset-top) + .6rem) 0 .5rem; margin: 0 -.4rem; }
+  header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: calc(env(safe-area-inset-top) + .6rem) 0 .5rem; margin: 0 -.4rem; }
   .icon-btn.hot { color: var(--warn); }
+  .timerline { flex-basis: 100%; padding: .2rem .4rem 0; }
+  .start { margin-top: 1rem; min-height: 2.8rem; padding: 0 1.2rem; }
   .gone { background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; margin-bottom: 1rem; color: var(--dim); }
   .top { display: grid; gap: 1.1rem; }
   .pic { aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: var(--panel); container-type: inline-size; max-height: 22rem; width: 100%; }
@@ -116,7 +122,7 @@
   .src { display: inline-flex; align-items: center; gap: .35rem; margin-top: .8rem; font-size: .9rem; text-decoration: none; overflow-wrap: anywhere; }
   .desc { margin-top: 1.4rem; color: var(--dim); max-width: 44rem; white-space: pre-line; line-height: 1.55; }
   .cols { display: grid; gap: 1.5rem; margin-top: 1.6rem; }
-  @media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); gap: 2.6rem; align-items: start; } .ing { position: sticky; top: 4.2rem; max-height: calc(100dvh - 5rem); overflow-y: auto; } }
+  @media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); gap: 2.6rem; align-items: start; } .ing { position: sticky; top: 6.9rem; max-height: calc(100dvh - 7.7rem); overflow-y: auto; } }
   h2 { font-size: 1.05rem; font-weight: 700; padding-bottom: .5rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
   h2.sub { margin-top: 1.8rem; }
   ul, ol { margin: 0; padding: 0; list-style: none; }

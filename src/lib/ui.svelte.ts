@@ -2,7 +2,7 @@
 import type { Id } from './types'
 import type { Filter } from './queries'
 
-// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'week' the week's dinners, 'shop' the shopping list, 'pantry' the pantry, 'setup' the settings page.
+// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'c-r-…' the cooking view of that recipe, 'week' the week's dinners, 'shop' the shopping list, 'pantry' the pantry, 'setup' the settings page.
 const read = () => decodeURIComponent(location.hash.replace(/^#/, ''))
 export const ui = $state({
   route: read(),
@@ -15,9 +15,11 @@ export const ui = $state({
 })
 addEventListener('hashchange', () => {
   const next = read()
-  ui.from = next.startsWith('r-') ? (ui.route === 'week' ? 'week' : ui.from) : ''
+  ui.from = /^(c-)?r-/.test(next) ? (ui.route === 'week' ? 'week' : ui.from) : ''
   ui.route = next
 })
+/** The recipe a route shows: its own page, or the cooking view on top of it. */
+export const recipeOf = (route: string): string => (route.startsWith('c-') ? route.slice(2) : route.startsWith('r-') ? route : '')
 export function go(route: string): void { if (read() === route) return; location.hash = route }
 export function back(): void { if (history.length > 1 && ui.route) history.back(); else go('') }
 
