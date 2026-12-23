@@ -1,7 +1,7 @@
 <script lang="ts">
   import { addPantry, data, removePantry, setOut } from '../lib/store.svelte'
   import { staples } from '../lib/shopping'
-  import { back, notify } from '../lib/ui.svelte'
+  import { ui, back, go, notify } from '../lib/ui.svelte'
   import Icon from '../components/Icon.svelte'
 
   const d = $derived(data())
@@ -29,6 +29,7 @@
     <input bind:value={typed} placeholder="Add: cumin, soy sauce, rice" aria-label="Add to the pantry" autocapitalize="off" autocomplete="off" enterkeyhint="done" />
     <button class="btn primary" type="submit" disabled={!typed.trim()}>Add</button>
   </form>
+  <button class="add-line" onclick={() => { ui.assist = 'pantry'; go('ai') }}><Icon name="camera" size={20} />Update from photos with the assistant</button>
 
   {#if d.pantry.length}
     <ul class="rows">

@@ -5,18 +5,21 @@
   import Sheet from './Sheet.svelte'
   // The recipe editor. Only the fields that were changed are saved, so an edit made on another device to a different
   // part of the same recipe is kept.
-  let { id }: { id: Id | null } = $props()
+  // draft: a new recipe the assistant read from a photo or text. It fills the fields; nothing is saved until Save is pressed.
+  let { id, draft }: { id: Id | null; draft?: Partial<Recipe> } = $props()
   // svelte-ignore state_referenced_locally: the sheet is made anew for each recipe, so the first value is the one wanted
   const r = data().byId.get(id ?? "")
+  // svelte-ignore state_referenced_locally
+  const from: Partial<Recipe> | undefined = r ?? draft
   const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
   // steps: a blank line between steps when any step runs over several lines, otherwise one step per line
   const splitSteps = (s: string) => (/\n\s*\n/.test(s) ? s.split(/\n\s*\n/) : s.split('\n')).map(x => x.trim()).filter(Boolean)
   const num = (v: string | number | null) => { const n = parseInt(String(v ?? ''), 10); return Number.isFinite(n) && n > 0 ? n : null }
 
-  let name = $state(r?.name ?? ''), servings = $state<string | number>(r?.servings ?? ''), yieldNote = $state(r?.yieldNote ?? '')
-  let prep = $state<string | number>(r?.prepMin ?? ''), cook = $state<string | number>(r?.cookMin ?? ''), other = $state<string | number>(r?.otherMin ?? '')
-  let tags = $state((r?.tags ?? []).join(', ')), ingredients = $state((r?.ingredients ?? []).join('\n')), steps = $state((r?.steps ?? []).join('\n\n'))
-  let notes = $state(r?.notes ?? ''), description = $state(r?.description ?? ''), source = $state(r?.source ?? ''), image = $state(r?.image ?? '')
+  let name = $state(from?.name ?? ''), servings = $state<string | number>(from?.servings ?? ''), yieldNote = $state(from?.yieldNote ?? '')
+  let prep = $state<string | number>(from?.prepMin ?? ''), cook = $state<string | number>(from?.cookMin ?? ''), other = $state<string | number>(from?.otherMin ?? '')
+  let tags = $state((from?.tags ?? []).join(', ')), ingredients = $state((from?.ingredients ?? []).join('\n')), steps = $state((from?.steps ?? []).join('\n\n'))
+  let notes = $state(from?.notes ?? ''), description = $state(from?.description ?? ''), source = $state(from?.source ?? ''), image = $state(from?.image ?? '')
   let armed = $state(false)
   const known = $derived(data().tags.map(t => t.name))
   const close = () => { ui.editing = null }
@@ -44,7 +47,7 @@
   function del() { if (!armed) { armed = true; return } const existing = id; close(); if (existing) removeRecipes([existing]); go('') }
 </script>
 
-<Sheet title={id ? 'Edit recipe' : 'New recipe'} onclose={close} tall>
+<Sheet title={id ? 'Edit recipe' : draft ? 'Check the new recipe' : 'New recipe'} onclose={close} tall>
   <form onsubmit={e => { e.preventDefault(); save() }}>
     <label><span>Name</span><input id="ed-name" type="text" bind:value={name} autocomplete="off" /></label>
     <div class="two">

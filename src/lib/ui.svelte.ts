@@ -1,8 +1,8 @@
 // What is on screen: the page, the library's filter, the selection, and short notices. Kept per device, never synced.
-import type { Id } from './types'
+import type { Id, Recipe } from './types'
 import type { Filter } from './queries'
 
-// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'c-r-…' the cooking view of that recipe, 'week' the week's dinners, 'shop' the shopping list, 'pantry' the pantry, 'setup' the settings page.
+// Pages are plain hash names: '' is the library, 'r-…' a recipe (its id), 'c-r-…' the cooking view of that recipe, 'week' the week's dinners, 'ai' the assistant, 'shop' the shopping list, 'pantry' the pantry, 'setup' the settings page.
 const read = () => decodeURIComponent(location.hash.replace(/^#/, ''))
 export const ui = $state({
   route: read(),
@@ -10,7 +10,8 @@ export const ui = $state({
   filter: { q: '', tags: [], fav: false, mode: 'all', sort: 'name' } as Filter,
   selecting: false,
   picked: [] as Id[],
-  editing: null as null | { id: Id | null },   // the editor sheet: an id, or null inside it for a new recipe
+  editing: null as null | { id: Id | null; draft?: Partial<Recipe> },   // the editor sheet: an id, or null inside it for a new recipe; draft: what the assistant read, to check before saving
+  assist: 'pantry' as 'pantry' | 'cook' | 'recipe',   // which of the assistant's jobs is open
   notice: '',
 })
 addEventListener('hashchange', () => {

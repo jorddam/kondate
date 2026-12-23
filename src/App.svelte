@@ -10,6 +10,7 @@
   import WeekView from './views/WeekView.svelte'
   import ShopView from './views/ShopView.svelte'
   import PantryView from './views/PantryView.svelte'
+  import AssistView from './views/AssistView.svelte'
   import EditSheet from './components/EditSheet.svelte'
   import Toast from './components/Toast.svelte'
 
@@ -32,6 +33,7 @@
   {#if ui.route.startsWith('c-')}<CookView id={recipeOf(ui.route)} />{/if}
 {:else if ui.route === 'setup'}<SettingsView />
 {:else if ui.route === 'shop'}<ShopView />
-{:else if ui.route === 'pantry'}<PantryView />{/if}
-{#if ui.editing}{#key ui.editing?.id}<EditSheet id={ui.editing?.id ?? null} />{/key}{/if}
+{:else if ui.route === 'pantry'}<PantryView />
+{:else if ui.route === 'ai'}<AssistView />{/if}
+{#if ui.editing}{#key ui.editing?.id}<EditSheet id={ui.editing?.id ?? null} draft={ui.editing?.draft} />{/key}{/if}
 <Toast />

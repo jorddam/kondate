@@ -3,6 +3,7 @@
   import { dupGroups } from '../lib/queries'
   import { ui, go, back, notify, stopSelecting } from '../lib/ui.svelte'
   import { connect, DEFAULT_REPO, disconnect, syncNow, syncStatus } from '../lib/syncer.svelte'
+  import { aiKey, aiModel, setAiKey, setAiModel, MODELS, DEFAULT_MODEL } from '../lib/ai'
   import Icon from '../components/Icon.svelte'
 
   const d = $derived(data())
@@ -10,6 +11,12 @@
   let file: HTMLInputElement | undefined = $state()
   let repo = $state(DEFAULT_REPO), token = $state(''), trying = $state(false), problem = $state('')
   async function link() { trying = true; problem = await connect(repo, token); trying = false; if (!problem) { token = ''; notify('Sync is on') } }
+  // the assistant's key: kept on this device only, shown by its last four characters
+  let key = $state(''), savedKey = $state(aiKey()), model = $state(aiModel())
+  const listed = $derived(MODELS.some(m => m.id === model))
+  function keepKey() { setAiKey(key); savedKey = aiKey(); key = ''; if (savedKey) notify('The assistant is ready') }
+  function dropKey() { setAiKey(''); savedKey = ''; notify('The key was removed from this device') }
+  function pickModel(m: string) { model = m; setAiModel(m || DEFAULT_MODEL) }
   const when = $derived(syncStatus.at ? new Date(syncStatus.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
   function download() {
     const a = document.createElement('a')
@@ -45,6 +52,23 @@
     {/if}
   </section>
 
+  <section class="group"><div class="head">Assistant</div>
+    <p class="note">The assistant reads photos into the pantry, suggests what to cook from your recipes, and reads a recipe from a page. It uses your own Anthropic API key, and each request is charged to that account.</p>
+    {#if savedKey}
+      <div class="row"><span class="grow">A key is saved on this device<small>ends in {savedKey.slice(-4)}</small></span><button class="btn ghost" onclick={dropKey}>Remove</button></div>
+    {:else}
+      <label class="stack"><span>API key</span><input type="password" bind:value={key} placeholder="sk-ant-…" autocomplete="off" spellcheck="false" /></label>
+      <p class="note">Make one in the Claude Console (platform.claude.com) under API keys. It stays in this browser: it is not synced and never goes into your repository.</p>
+      <div class="row"><span class="grow"></span><button class="btn primary" onclick={keepKey} disabled={!key.trim()}>Save the key</button></div>
+    {/if}
+    <div class="row"><span class="grow">Model<small>{MODELS.find(m => m.id === model)?.note ?? 'A model id you typed'}</small></span>
+      <select class="model" value={listed ? model : 'other'} onchange={e => pickModel(e.currentTarget.value === 'other' ? '' : e.currentTarget.value)} aria-label="Model">
+        {#each MODELS as m (m.id)}<option value={m.id}>{m.id}</option>{/each}
+        {#if !listed}<option value="other">{model}</option>{/if}
+      </select></div>
+    <div class="row"><span class="grow"></span><button class="btn" onclick={() => go('ai')}>Open the assistant</button></div>
+  </section>
+
   <section class="group"><div class="head">Your recipes</div>
     <p class="note">{syncStatus.on ? 'Your recipes are on this device and in your private repository.' : 'Recipes are kept on this device only until sync is turned on. A backup file is the only other copy.'}</p>
     <div class="row"><span class="grow">{d.recipes.length} recipes, {d.tags.length} tags</span></div>
@@ -66,6 +90,7 @@
   .row { display: flex; align-items: center; gap: .75rem; min-height: 3.2rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; padding: .4rem 0; }
   .note { color: var(--dim); font-size: .9rem; padding: .7rem 0; }
   .note.bad { color: var(--warn); }
+  .model { width: auto; max-width: 14rem; }
   .row small { display: block; color: var(--dim); font-size: .8rem; }
   .stack { display: block; margin: .5rem 0; }
   .stack span { display: block; color: var(--dim); font-size: .85rem; margin-bottom: .25rem; }
