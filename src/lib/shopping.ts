@@ -16,7 +16,12 @@ const PLAIN = new Set(('heaping scant generous level large medium small big extr
 const AFTER = /\b(for (serving|garnish|garnishing|frying|deep-frying|drizzling|sprinkling|dusting|the pan|greasing|brushing|squeezing|topping|finishing|cooking)|to (serve|taste|garnish|finish)|as needed|plus (more|extra)|divided|optional|cut into|at room temperature)\b.*$/
 const SAME: Record<string, string> = { 'garlic clove': 'garlic', 'clove garlic': 'garlic', 'green onion': 'scallion', 'ground black pepper': 'black pepper', 'ground pepper': 'black pepper', pepper: 'black pepper',
   'black peppercorn': 'black pepper', 'lemon juice': 'lemon', 'lime juice': 'lime', 'lemon zest': 'lemon', 'lime zest': 'lime',
-  'egg yolk': 'egg', 'egg white': 'egg', 'yellow onion': 'onion', 'white onion': 'onion', 'brown onion': 'onion', 'spring onion': 'scallion', 'vegetable stock': 'vegetable broth', 'celery stalk': 'celery', 'thyme sprig': 'thyme' }
+  'egg yolk': 'egg', 'egg white': 'egg', 'yellow onion': 'onion', 'white onion': 'onion', 'brown onion': 'onion', 'spring onion': 'scallion', 'vegetable stock': 'vegetable broth', 'celery stalk': 'celery', 'thyme sprig': 'thyme',
+  // spice-rack wordings: one jar, several names. Only where the two are the same thing in the kitchen ("chilli powder" is not "chili powder").
+  'red-pepper flake': 'red pepper flake', 'chile flake': 'red pepper flake', 'chili flake': 'red pepper flake', 'chilli flake': 'red pepper flake', 'red chile flake': 'red pepper flake', 'red chili flake': 'red pepper flake', 'red chilli flake': 'red pepper flake',
+  'sweet paprika': 'paprika', nutmeg: 'ground nutmeg', cinnamon: 'ground cinnamon', allspice: 'ground allspice', cumin: 'ground cumin', 'coriander powder': 'ground coriander', 'ground cayenne': 'cayenne pepper',
+  'granulated garlic': 'garlic powder', 'dry mustard': 'mustard powder', 'ground mustard': 'mustard powder', 'ground chipotle': 'chipotle powder', aniseed: 'anise seed', 'ginger powder': 'ground ginger',
+  'shaoxing rice wine': 'shaoxing wine', 'chinkiang vinegar': 'black vinegar', 'rice wine vinegar': 'rice vinegar', 'runny honey': 'honey', 'any color quinoa': 'quinoa', 'white quinoa': 'quinoa', 'dry quinoa': 'quinoa' }
 const KINDS = new Set('purple green red yellow white brown black orange vegan regular light dark sweet hot mild smooth crunchy salted roasted dried ground whole all-purpose cherry grape gluten-free whole-wheat baby fresh'.split(' '))
 const NOT_BOUGHT = new Set(['water', 'ice', 'ice water', 'boiling water', 'ice cube', 'tap water', 'filtered water'])
 const NUMBER = /^[\d¼½¾⅓⅔⅛⅜⅝⅞.,/×x–—-]+(-?(inch|inches|ounce|oz|pound|lb|cm|mm|g|ml))?$/

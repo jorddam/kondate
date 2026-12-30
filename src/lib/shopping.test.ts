@@ -76,19 +76,40 @@ describe('where things are bought', () => {
   })
   it('a low pantry item stays off the list but is flagged, and is bought once he says so', () => {
     const meals = [recipe('r-l', 'Rice bowl', ['1 cup rice', '2 tbsp soy sauce'])]
-    const stock = [{ ...pantry('rice'), low: true }, pantry('soy sauce'), { ...pantry('cumin'), low: true }, pantry('paprika')]
+    const stock = [{ ...pantry('rice'), low: true }, pantry('soy sauce'), { ...pantry('dill'), low: true }, pantry('paprika')]
     const by = (l?: ShopList) => Object.fromEntries(buildList(meals, stock, l).map(i => [i.key, `${i.state}:${i.why}:${i.low}`]))
-    expect(by()).toEqual({ rice: 'have:pantry:true', 'soy sauce': 'have:pantry:false', cumin: 'have:low:true' })
-    expect(by({ ...(blank('list', 'l-x') as ShopList), need: ['rice', 'cumin'] })).toMatchObject({ rice: 'need::true', cumin: 'need:low:true' })
+    expect(by()).toEqual({ rice: 'have:pantry:true', 'soy sauce': 'have:pantry:false', dill: 'have:low:true' })
+    expect(by({ ...(blank('list', 'l-x') as ShopList), need: ['rice', 'dill'] })).toMatchObject({ rice: 'need::true', dill: 'need:low:true' })
   })
   it('a ticked row stays on the list after the pantry is back in stock', () => {
-    const meals = [recipe('r-l', 'Rice bowl', ['1 cup rice'])], list = { ...(blank('list', 'l-x') as ShopList), got: ['rice', 'cumin'] }
-    const items = buildList(meals, [pantry('rice'), pantry('cumin'), pantry('salt')], list)
-    expect(items.map(i => [i.key, i.state, i.got])).toEqual([['cumin', 'need', true], ['rice', 'need', true]])
+    const meals = [recipe('r-l', 'Rice bowl', ['1 cup rice'])], list = { ...(blank('list', 'l-x') as ShopList), got: ['rice', 'dill'] }
+    const items = buildList(meals, [pantry('rice'), pantry('dill'), pantry('salt')], list)
+    expect(items.map(i => [i.key, i.state, i.got])).toEqual([['dill', 'need', true], ['rice', 'need', true]])
   })
   it('a run-out item is low to nobody', () => { expect(buildList([], [{ ...pantry('rice', true), low: true }], undefined)[0]).toMatchObject({ why: 'out', low: false, state: 'need' }) })
   it('names what a recipe used from the pantry', () => {
     const r = recipe('r-u', 'X', ['2 tablespoons light olive oil', '1 red bell pepper', '2 cloves garlic, minced', 'Sauce:', '1 tsp cumin'])
     expect(usedFrom(r, [pantry('olive oil'), pantry('pepper'), pantry('garlic'), pantry('cumin', true), pantry('rice')]).map(p => p.name)).toEqual(['olive oil', 'garlic'])
+  })
+})
+
+describe('spice-rack wordings', () => {
+  const key = (line: string) => readLine(line).map(x => x.key).join('|')
+  it('puts one jar under one name', () => {
+    expect(key('1/2 tsp chile flakes')).toBe('red pepper flake')
+    expect(key('1 teaspoon red-pepper flakes')).toBe('red pepper flake')
+    expect(key('1 teaspoon sweet or hot paprika')).toBe('paprika')
+    expect(key('Freshly grated nutmeg')).toBe('ground nutmeg')
+    expect(key('2 tablespoons Shaoxing rice wine')).toBe('shaoxing wine')
+    expect(key('1 tablespoon Chinkiang vinegar')).toBe('black vinegar')
+    expect(key('1½ cups (255g) any color quinoa')).toBe('quinoa')
+  })
+  it('keeps different things apart', () => {
+    expect(key('1 tsp chilli powder')).toBe('chilli powder')
+    expect(key('1 tsp chili powder')).toBe('chili powder')
+    expect(key('1 tsp smoked paprika')).toBe('smoked paprika')
+    expect(key('2 cumin seeds')).toBe('cumin seed')
+    expect(key('3 star anise')).toBe('star anise')
+    expect(key('1 cinnamon stick')).toBe('cinnamon stick')
   })
 })
