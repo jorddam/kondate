@@ -122,7 +122,9 @@ export const CHOOSE_TOOL: Tool = {
   name: 'choose_products', description: 'Choose one product and a quantity for each numbered item.',
   input_schema: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', required: ['n', 'c', 'qty', 'note'], properties: {
     n: { type: 'integer', description: 'The item number' }, c: { type: 'integer', description: 'The number of the chosen product under that item, or 0 when none is the thing asked for' },
-    qty: { type: 'integer', description: 'How many to put in the cart' }, note: { type: 'string', description: 'A few words, only when the cook should know something (a different form, slightly short). Usually empty.' } } } } } },
+    qty: { type: 'integer', description: 'How many to put in the cart' }, note: { type: 'string', description: 'A few words, only when the cook should know something (a different form, slightly short). Usually empty.' },
+    keep: { type: 'boolean', description: 'true when this is a pantry item: some of it will still be in the kitchen after this week (rule 7)' },
+    as: { type: 'string', description: 'When keep is true: the plain name for the chosen product, as a recipe would write it ("smoked paprika", "green lentils", "olive oil"). No brand, no size.' } } } } } },
 }
 export const CHOOSE_SYSTEM = `You choose groceries for a home cook from a store's search results, under the cook's own rules:
 1. The product must be the thing the recipe lines ask for, in a form that works. Products marked [SUBSTITUTE: …] are a different ingredient that commonly stands in for it. Choose a substitute only when no unmarked product is the thing asked for; then take the one that changes the dish least, and say nothing in the note about it being a substitute (the app says so itself). If nothing fits, marked or not, answer 0. Never choose an unmarked product that is a different thing (a cooking wine is not a vinegar).
@@ -131,23 +133,29 @@ export const CHOOSE_SYSTEM = `You choose groceries for a home cook from a store'
 4. Take the size that fits the need. Take a bigger size only when it gives at least 1.75 times the quantity per dollar of the fitting size.
 5. Produce sold loose or by weight: qty is the number of pieces.
 6. Never choose a product with meat, fish or meat broth in it unless the recipe line names that meat or fish.
+7. For every item also say whether it is a pantry item, whatever you chose (the app adds those to the cook's pantry list once bought, so later shopping lists leave them off). keep is true for something that keeps for weeks and of which some will be left after these recipes: spices and seasonings, oils, vinegars, sauces and condiments, sweeteners, flour, dried grains, pasta, dried beans and lentils, nuts and seeds, long-lived jars. keep is false for fresh produce and fresh herbs, dairy, eggs, bread, tofu and anything else that spoils within about two weeks, and false when the recipe lines will use up all that is bought (one can of chickpeas for a recipe that takes a can). Compare the lines with the size you chose: a tablespoon from a bottle leaves a pantry item; a cup from a one-cup bag does not.
 ${GUARD}`
 const money = (n: number) => '$' + n.toFixed(2)
 export const chooseText = (rows: ShopItem[], found: Product[][]) => rows.map((r, i) => `ITEM ${i + 1}: ${r.name}\n  needed for: ${linesOf(r)}\n${found[i].map((p, j) => `  ${j + 1}) ${p.sub ? `[SUBSTITUTE: ${p.sub}] ` : ''}${p.name} | ${p.size} | ${money(p.price)}${p.byWeight ? ' (sold by weight)' : ''}`).join('\n') || '  (no results)'}`).join('\n')
 
-export interface CartLine { key: string; name: string; need: string; options: Product[]; at: number; qty: number; note: string; on: boolean; have: Have | null }
+/** `keep`: a pantry item, to be added to the pantry once bought. `as` names the product Claude chose (`pick`) the way a recipe would. */
+export interface CartLine { key: string; name: string; need: string; options: Product[]; at: number; qty: number; note: string; on: boolean; have: Have | null; keep: boolean; as: string; pick: number }
 /** The proposed cart. A choice counts only when it points at a product that was really found; at -1 means nothing fits. */
 export function readChoices(ans: unknown, rows: ShopItem[], found: Product[][], have: (Have | null)[] = []): CartLine[] {
-  const by = new Map<number, { c?: unknown; qty?: unknown; note?: unknown }>(), a = (ans as { items?: unknown })?.items
+  const by = new Map<number, { c?: unknown; qty?: unknown; note?: unknown; keep?: unknown; as?: unknown }>(), a = (ans as { items?: unknown })?.items
   if (Array.isArray(a)) for (const x of a) { const n = Number((x as { n?: unknown })?.n); if (!by.has(n)) by.set(n, x as object) }
   return rows.map((r, i) => {
     const o = by.get(i + 1), c = Number(o?.c), q = Number(o?.qty), hit = Number.isInteger(c) && c >= 1 && c <= found[i].length
-    return { key: r.key, name: r.name, need: linesOf(r), options: found[i], at: hit ? c - 1 : -1, qty: Number.isInteger(q) && q >= 1 ? Math.min(q, 24) : 1, note: typeof o?.note === 'string' ? o.note.trim().slice(0, 160) : '', on: hit && !have[i]?.sure, have: have[i] ?? null }
+    return { key: r.key, name: r.name, need: linesOf(r), options: found[i], at: hit ? c - 1 : -1, qty: Number.isInteger(q) && q >= 1 ? Math.min(q, 24) : 1, note: typeof o?.note === 'string' ? o.note.trim().slice(0, 160) : '', on: hit && !have[i]?.sure, have: have[i] ?? null, keep: o?.keep === true, as: o?.keep === true ? tidy(o?.as).slice(0, 40) : '', pick: hit ? c - 1 : -1 }
   })
 }
 /** Rows left out of the cart because the pantry has them: the ones the check was sure of and the cook did not tick back in. */
 /** The substitute a row is set to buy, or '' when it buys the thing itself (or nothing). */
 export const subOf = (l: CartLine) => (l.at >= 0 && l.options[l.at].sub) || ''
+/** What a bought row is called in the pantry: the substitute when one is bought, Claude's plain name while its own choice stands, otherwise the row's name. */
+export const pantryName = (l: CartLine) => subOf(l) || (l.at === l.pick && l.as) || l.name
+/** Bought rows that belong in the pantry afterwards. */
+export const keepers = (lines: CartLine[]) => lines.filter(l => l.on && l.at >= 0 && l.keep)
 export const leftAtHome = (lines: CartLine[]) => lines.filter(l => !l.on && l.have?.sure)
 export const total = (lines: CartLine[]) => lines.reduce((s, l) => s + (l.on && l.at >= 0 ? l.options[l.at].price * l.qty : 0), 0)
 /** What is sent: one entry per product, so two rows that landed on the same product are added together. */

@@ -177,6 +177,19 @@ export function addPantry(name: string): boolean {
   void commit([{ e: 'pantry', k, f: { deleted: false, name: n, out: false, createdAt: Date.now() } }])
   return true
 }
+/** Things just bought that belong in the pantry: new ones are added, ones that had run low or out are back in stock. Returns the new ones, for the screen that lets him take one back out. */
+export function stockPantry(names: string[]): { id: Id; name: string }[] {
+  const made: { id: Id; name: string }[] = [], changes: Change[] = [], now = Date.now()
+  for (const raw of names) {
+    const n = raw.trim().replace(/\s+/g, ' '), key = keyOf(n); if (!key) continue
+    const k = 'k-' + key.replace(/\s+/g, '-'), cur = ents.get(k), old = cur?.type === 'pantry' && !cur.deleted ? cur : null
+    if (made.some(m => m.id === k)) continue
+    if (!old) { changes.push({ e: 'pantry', k, f: { deleted: false, name: n, out: false, low: false, createdAt: now } }); made.push({ id: k, name: n }) }
+    else if (old.out || old.low) changes.push({ e: 'pantry', k, f: { out: false, low: false } })
+  }
+  if (changes.length) void commit(changes)
+  return made
+}
 /** In stock, running low or run out. Low still counts as in stock; the shopping list only asks about it. */
 export function setStock(id: Id, s: Stock): void { void commit([{ e: 'pantry', k: id, f: { out: s === 'out', low: s === 'low' } }]) }
 export function setOut(id: Id, out: boolean): void { setStock(id, out ? 'out' : 'in') }

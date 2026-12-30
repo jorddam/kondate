@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseText, cleanUrl, gather, inTurns, lookups, readAlts, searchWide, subOf, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
+import { chooseText, cleanUrl, gather, inTurns, keepers, lookups, pantryName, readAlts, searchWide, subOf, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
 import { blank } from './merge'
 import type { PantryItem } from './types'
 import type { ShopItem } from './shopping'
@@ -69,6 +69,17 @@ describe('the Kroger cart', () => {
     asked.length = 0; expect(await searchWide('dragon fruit', 's', search)).toEqual([]); expect(asked).toEqual(['dragon fruit', 'fruit'])
     asked.length = 0; expect(await searchWide('rice in oz', 's', search)).toEqual([]); expect(asked).toEqual(['rice in oz', 'in oz'])
     await expect(searchWide('green lentils', 's', async () => { throw new Error('down') })).rejects.toThrow('down')
+  })
+  it('marks pantry items, and names them for what is really bought', () => {
+    const rows = [row('smoked paprika'), row('parsley'), row('sherry vinegar'), row('French green lentils'), row('tahini')]
+    const found = [[prod('1', 4), prod('1b', 5)], [prod('2', 1)], [prod('3', 3), { ...prod('3s', 2), sub: 'red wine vinegar' }], [prod('4', 3)], [prod('5', 6)]]
+    const l = readChoices({ items: [{ n: 1, c: 1, qty: 1, note: '', keep: true, as: ' Smoked  paprika ' }, { n: 2, c: 1, qty: 1, note: '', keep: false, as: 'parsley' }, { n: 3, c: 2, qty: 1, note: '', keep: true, as: 'red wine vinegar' },
+      { n: 4, c: 1, qty: 1, note: '', keep: true, as: 'green lentils' }, { n: 5, c: 0, qty: 1, note: '', keep: 'yes', as: 'tahini' }] }, rows, found)
+    expect(l.map(x => [x.keep, x.as, x.pick])).toEqual([[true, 'Smoked paprika', 0], [false, '', 0], [true, 'red wine vinegar', 1], [true, 'green lentils', 0], [false, '', -1]])
+    expect(keepers(l).map(pantryName)).toEqual(['Smoked paprika', 'red wine vinegar', 'green lentils'])
+    l[0].at = 1; l[2].at = 0; l[3].on = false   // another paprika picked by hand; the real sherry vinegar picked after all; lentils unticked
+    expect(keepers(l).map(pantryName)).toEqual(['smoked paprika', 'sherry vinegar'])
+    expect(readChoices({ items: [] }, rows, found).every(x => !x.keep && x.as === '')).toBe(true)
   })
   it('keeps order when working a few at a time', async () => { expect(await inTurns([3, 1, 2], 2, async n => { await new Promise(r => setTimeout(r, n * 3)); return n * 2 })).toEqual([6, 2, 4]) })
 })

@@ -2,11 +2,11 @@
   // The Kroger cart: choose the rows, let Claude pick products from the store's own search, check them, then add.
   // Nothing reaches the cart before "Add to my Kroger cart" is pressed, and nothing here can order.
   import { onMount } from 'svelte'
-  import { data, editList, listId, tickGot } from '../lib/store.svelte'
+  import { data, editList, listId, removePantry, stockPantry, tickGot } from '../lib/store.svelte'
   import { buildList } from '../lib/shopping'
   import { planSubs } from '../lib/subs'
   import { AiError, aiKey, ask } from '../lib/ai'
-  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, gather, lookups, readAlts, subOf, helperSet, helperStatus, HelperError, inTurns, leftAtHome, loginUrl, readChoices, readHave, readTerms, rowsFor, searchWide, stocked, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
+  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, gather, keepers, lookups, pantryName, readAlts, subOf, helperSet, helperStatus, HelperError, inTurns, leftAtHome, loginUrl, readChoices, readHave, readTerms, rowsFor, searchWide, stocked, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
   import { go } from '../lib/ui.svelte'
   import type { Recipe } from '../lib/types'
   import Icon from '../components/Icon.svelte'
@@ -28,7 +28,7 @@
   let store = $state<KStore | null>(null)
   let problem = $state(''), step = $state(''), unsure = $state(false)
   let zip = $state(''), stores = $state<KStore[]>([]), looking = $state(false)
-  let lines = $state<CartLine[]>([]), added = $state(0), spent = $state(0), missing = $state<string[]>([]), home = $state<string[]>([]), swapped = $state<string[]>([])
+  let lines = $state<CartLine[]>([]), added = $state(0), spent = $state(0), missing = $state<string[]>([]), home = $state<string[]>([]), swapped = $state<string[]>([]), shelved = $state<{ id: string; name: string }[]>([])
   const aside = $derived(leftAtHome(lines).length)
   const count = $derived(lines.filter(l => l.on && l.at >= 0).length)
   const say = (e: unknown) => (e instanceof HelperError || e instanceof AiError ? e.message : 'Something went wrong. Try again.')
@@ -72,7 +72,11 @@
       added = what.length; spent = total(lines); missing = lines.filter(l => !keys.includes(l.key) && !homeKeys.includes(l.key)).map(l => l.name); home = atHome.map(l => `${l.name} (${l.have!.name})`); swapped = lines.filter(l => l.on && subOf(l)).map(l => `${subOf(l)} for ${l.name}`)
       // ticked off the list, so a second press, here or on another device, does not add them twice
       // (and anything the pantry had as low or run out is back in stock)
-      tickGot(plan?.id ?? null, bought, true)
+      // a row bought as a substitute does not restock the pantry item it stood in for: that thing was not bought
+      const subbed = lines.filter(l => l.on && subOf(l)).map(l => l.key)
+      tickGot(plan?.id ?? null, bought.map(b => subbed.includes(b.key) ? { key: b.key, pantry: null } : b), true)
+      // what Claude judged a pantry item goes into the pantry, so later lists leave it off; the done screen can take one back out
+      shelved = stockPantry(keepers(lines).filter(l => subOf(l) || !bought.find(b => b.key === l.key)?.pantry).map(pantryName))
       // what the pantry covers goes to "Already have" for this shop, so the list and the next run stop asking
       // (a row from a recipe is marked as on hand; one typed in by hand is simply taken off)
       if (homeKeys.length) { const now = data().lists.get(listId(plan?.id ?? null)), typed = atHome.filter(l => l.key.startsWith('x:')).map(l => l.name)
@@ -162,6 +166,10 @@
       <p>About {usd(spent)} before tax. They are ticked off your shopping list. Check the cart and pay on Kroger's site.</p>
       {#if home.length}<p>Left out because your pantry has {home.length === 1 ? 'it' : 'them'}: {home.join(', ')}. {home.length === 1 ? 'It is' : 'They are'} off this week's list too.</p>{/if}
       {#if swapped.length}<p>Substitutes bought: {swapped.join('; ')}.</p>{/if}
+      {#if shelved.length}
+        <p>Added to your pantry, so later lists leave {shelved.length === 1 ? 'it' : 'them'} off. Tap one to take it back out.</p>
+        <ul class="shelf">{#each shelved as p (p.id)}<li><button onclick={() => { removePantry(p.id); shelved = shelved.filter(x => x.id !== p.id) }} aria-label={`Take ${p.name} out of the pantry`}>{p.name} <Icon name="close" size={14} /></button></li>{/each}</ul>
+      {/if}
       {#if missing.length}<p>Still to get: {missing.join(', ')}.</p>{/if}
       <a class="btn primary" href="https://www.kroger.com/cart" target="_blank" rel="noopener">Open my Kroger cart</a>
       <button class="btn ghost" onclick={() => go('shop')}>Back to the list</button>
@@ -180,6 +188,9 @@
   .link { color: var(--accent); font-weight: 500; min-height: 2.2rem; }
   .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.2rem; display: grid; gap: .7rem; justify-items: start; margin-top: .6rem; }
   .box p { color: var(--dim); line-height: 1.5; }
+  .shelf { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .shelf button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.4rem; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+  .shelf button:hover { border-color: var(--accent); }
   .box a { text-decoration: none; }
   .box form { display: flex; gap: .5rem; } .box form input { width: 8rem; }
   .stores { list-style: none; margin: 0; padding: 0; width: 100%; }
