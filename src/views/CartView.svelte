@@ -6,7 +6,7 @@
   import { buildList } from '../lib/shopping'
   import { planSubs } from '../lib/subs'
   import { AiError, aiKey, ask } from '../lib/ai'
-  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, gather, lookups, readAlts, subOf, helperSet, helperStatus, HelperError, inTurns, leftAtHome, loginUrl, readChoices, readHave, readTerms, rowsFor, searchProducts, stocked, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
+  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, gather, lookups, readAlts, subOf, helperSet, helperStatus, HelperError, inTurns, leftAtHome, loginUrl, readChoices, readHave, readTerms, rowsFor, searchWide, stocked, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
   import { go } from '../lib/ui.svelte'
   import type { Recipe } from '../lib/types'
   import Icon from '../components/Icon.svelte'
@@ -56,7 +56,7 @@
       const words = readTerms(first, mine), have = readHave(first, mine, shelf), jobs = lookups(words, readAlts(first, mine, words))
       let n = 0; step = `Looking at Kroger: 0 of ${jobs.length}`
       // a search for a substitute that fails is only a shorter list; one for the thing itself stops the run
-      const found = gather(mine.length, jobs, await inTurns(jobs, 4, j => j.sub ? searchProducts(j.q, at).catch(() => []) : searchProducts(j.q, at), () => { step = `Looking at Kroger: ${++n} of ${jobs.length}` }))
+      const found = gather(mine.length, jobs, await inTurns(jobs, 4, j => j.sub ? searchWide(j.q, at).catch(() => []) : searchWide(j.q, at), () => { step = `Looking at Kroger: ${++n} of ${jobs.length}` }))
       step = 'Choosing sizes and prices'
       lines = readChoices((await ask<unknown>({ system: CHOOSE_SYSTEM, text: chooseText(mine, found), tool: CHOOSE_TOOL })).value, mine, found, have)
       unsure = false; phase = 'check'

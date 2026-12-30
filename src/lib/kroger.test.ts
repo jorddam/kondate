@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseText, cleanUrl, gather, inTurns, lookups, readAlts, subOf, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
+import { chooseText, cleanUrl, gather, inTurns, lookups, readAlts, searchWide, subOf, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
 import { blank } from './merge'
 import type { PantryItem } from './types'
 import type { ShopItem } from './shopping'
@@ -59,6 +59,16 @@ describe('the Kroger cart', () => {
     const l = readChoices({ items: [{ n: 1, c: 2, qty: 1, note: '' }, { n: 2, c: 1, qty: 1, note: '' }, { n: 3, c: 1, qty: 1, note: '' }] }, rows, found)
     expect(l.map(subOf)).toEqual(['red wine vinegar', '', 'pumpkin seeds']); expect(l.every(x => x.on)).toBe(true)
     l[0].at = 0; expect(subOf(l[0])).toBe(''); l[2].at = -1; expect(subOf(l[2])).toBe('')
+  })
+  it('asks again with fewer words when the store finds nothing for all of them', async () => {
+    const asked: string[] = [], shelf: Record<string, Product[]> = { 'green lentils': [prod('1', 3)], parsley: [prod('2', 1)], 'smoked paprika': [prod('3', 2)] }
+    const search = async (q: string) => { asked.push(q); return shelf[q] ?? [] }
+    expect((await searchWide('French green lentils', 's', search)).map(p => p.upc)).toEqual(['1']); expect(asked).toEqual(['French green lentils', 'green lentils'])
+    asked.length = 0; expect((await searchWide(' fresh  flat-leaf parsley ', 's', search)).map(p => p.upc)).toEqual(['2']); expect(asked).toEqual(['fresh flat-leaf parsley', 'flat-leaf parsley', 'parsley'])
+    asked.length = 0; expect((await searchWide('smoked paprika', 's', search)).map(p => p.upc)).toEqual(['3']); expect(asked).toEqual(['smoked paprika'])
+    asked.length = 0; expect(await searchWide('dragon fruit', 's', search)).toEqual([]); expect(asked).toEqual(['dragon fruit', 'fruit'])
+    asked.length = 0; expect(await searchWide('rice in oz', 's', search)).toEqual([]); expect(asked).toEqual(['rice in oz', 'in oz'])
+    await expect(searchWide('green lentils', 's', async () => { throw new Error('down') })).rejects.toThrow('down')
   })
   it('keeps order when working a few at a time', async () => { expect(await inTurns([3, 1, 2], 2, async n => { await new Promise(r => setTimeout(r, n * 3)); return n * 2 })).toEqual([6, 2, 4]) })
 })

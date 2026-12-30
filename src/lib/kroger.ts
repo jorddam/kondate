@@ -38,6 +38,17 @@ export const disconnectKroger = () => call('/logout', {})
 export const findStores = async (zip: string) => (await call<{ stores: KStore[] }>('/stores?zip=' + encodeURIComponent(zip))).stores
 export const chooseStore = (s: KStore) => call('/store', s)
 export const searchProducts = async (q: string, store: string) => (await call<{ products: Product[] }>(`/search?q=${encodeURIComponent(q)}&store=${encodeURIComponent(store)}`)).products
+/** Kroger's search only finds products whose names hold every word asked for: "French green lentils", "flat-leaf parsley" and
+ *  "heirloom carrots" find nothing at a store that sells green lentils, parsley and carrots (seen 30 Dec 2026). So when the
+ *  words as given find nothing, the first word is dropped and the rest tried, down to the last word alone. */
+export async function searchWide(q: string, store: string, search: (q: string, store: string) => Promise<Product[]> = searchProducts): Promise<Product[]> {
+  const words = q.trim().split(/\s+/).filter(Boolean)
+  for (let i = 0; i < words.length; i++) {
+    const t = words.slice(i).join(' '); if (t.length < 3) break
+    const found = await search(t, store); if (found.length) return found
+  }
+  return []
+}
 export const addToCart = (items: { upc: string; quantity: number }[]) => call<{ added: number }>('/cart', { items })
 
 /** What a run shops for: rows still to get, those marked Kroger or all but the ones for Saraga and "Not buying". */
@@ -57,7 +68,8 @@ export const TERMS_TOOL: Tool = {
       n: { type: 'integer', description: 'The item number' }, p: { type: 'integer', description: 'The number of the pantry entry that covers it, without the P' }, sure: { type: 'boolean', description: 'true: the same ingredient. false: a stand-in that would probably do.' } } } } } },
 }
 export const TERMS_SYSTEM = `You turn a cook's shopping list into searches for a US grocery store's website.
-For each item give the plainest product name that finds it: "fresh spinach", "scallions" as "green onions", "aubergine" as "eggplant", "juice of 1 lemon" as "lemon". No amounts, no brands, no preparation. Keep a form that matters (dried, fresh, frozen, canned, ground, whole). Give search words for every item.
+For each item give the plainest product name that finds it: "spinach", "scallions" as "green onions", "aubergine" as "eggplant", "juice of 1 lemon" as "lemon". No amounts, no brands, no preparation.
+The store's search only finds products whose names contain every word you give, so use the fewest words that name the thing: one or two, rarely three. Leave out variety and quality words a label may not print: "parsley" for fresh flat-leaf parsley, "green lentils" for French green lentils, "carrots" for slender heirloom carrots, "olive oil" for extra-virgin olive oil. Keep a form word only when it changes what is bought (dried, frozen, canned, ground, smoked, whole). Give search words for every item.
 Stores often lack the exact thing, so also give "alt": up to two popular substitutes for the item as these recipe lines use it, closest first, the ones a cookbook or a good cook would name. "red wine vinegar" for sherry vinegar, "carrots" for slender heirloom carrots, "pumpkin seeds" for pepitas, "pearl couscous" for fregola, "green lentils" for French green lentils. The everyday form of a fancy ingredient counts. A substitute must do the same job in the dish: never a cooking wine for a vinegar, and never meat, fish or meat broth for something that is none of these. Leave alt empty for staples with no real stand-in (salt, eggs, garlic, lemons, onions).
 A pantry list may follow: what is already in the cook's kitchen. Everything whose name matched the pantry is already off the shopping list, so look for what plain matching missed. Buying something the cook already has is the mistake to prevent.
 List an item under "have" with sure true when a pantry entry is the same ingredient under another name, spelling or wording, or the form any home cook would use for it without a thought (ground nutmeg for freshly grated nutmeg, rice syrup for brown rice syrup, garlic powder for granulated garlic).
