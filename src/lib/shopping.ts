@@ -53,9 +53,10 @@ export interface ShopItem {
   name: string
   lines: { recipe: Id; from: string; line: string }[]   // empty for something typed in, or a pantry item that ran out
   state: 'need' | 'have'
-  why: '' | 'pantry' | 'ticked' | 'out' | 'extra'       // pantry: the pantry holds it; ticked: marked "have it" for this shop
+  why: '' | 'pantry' | 'ticked' | 'out' | 'low' | 'extra'   // pantry: the pantry holds it; ticked: marked "have it" for this shop; low: no recipe asks, but the pantry is running low
   pantry: Id | null                                     // the pantry item it matched
   got: boolean
+  low: boolean                                          // the pantry holds it, but it is running low
 }
 /** A pantry item covers a line that names it exactly, or names it with more words in front: "olive oil" covers "light olive oil". */
 export const covers = (pantry: string, item: string) => pantry === item || (pantry.includes(' ') && item.endsWith(' ' + pantry))
@@ -67,20 +68,33 @@ export function buildList(meals: Recipe[], pantry: PantryItem[], list: ShopList 
   const items = new Map<string, ShopItem>()
   for (const r of meals) for (const line of r.ingredients) if (!skip?.get(r.id)?.has(line)) for (const { name, key } of readLine(line)) {
     let it = items.get(key)
-    if (!it) { it = { key, name, lines: [], state: 'need', why: '', pantry: null, got: got.has(key) }; items.set(key, it) }
+    if (!it) { it = { key, name, lines: [], state: 'need', why: '', pantry: null, got: got.has(key), low: false }; items.set(key, it) }
     it.lines.push({ recipe: r.id, from: r.name, line })
   }
   for (const it of items.values()) {
     const hit = stock.find(s => covers(s.key, it.key))
-    if (hit) it.pantry = hit.p.id
+    if (hit) { it.pantry = hit.p.id; it.low = !!hit.p.low && !hit.p.out }
     if (hit?.p.out) it.why = 'out'
     else if (have.has(it.key)) { it.state = 'have'; it.why = 'ticked' }
-    else if (hit && !need.has(it.key)) { it.state = 'have'; it.why = 'pantry' }
+    // a ticked row stays where it is: ticking puts a run-out item back in stock, and it must not jump to "already have"
+    else if (hit && !need.has(it.key) && !it.got) { it.state = 'have'; it.why = 'pantry' }
   }
-  for (const s of stock) if (s.p.out && ![...items.values()].some(it => it.pantry === s.p.id))
-    items.set(s.key, { key: s.key, name: s.p.name, lines: [], state: 'need', why: 'out', pantry: s.p.id, got: got.has(s.key) })
-  for (const x of list?.extra ?? []) { const key = 'x:' + x; items.set(key, { key, name: x, lines: [], state: 'need', why: 'extra', pantry: null, got: got.has(key) }) }
+  // pantry items no recipe asks for this week: on the list when run out, offered when running low
+  const matched = new Set([...items.values()].map(it => it.pantry))
+  for (const s of stock) if (!matched.has(s.p.id) && !items.has(s.key)) {
+    const low = !!s.p.low && !s.p.out, ticked = got.has(s.key)
+    if (!s.p.out && !low && !ticked) continue
+    const buy = s.p.out || ticked || need.has(s.key)
+    items.set(s.key, { key: s.key, name: s.p.name, lines: [], state: buy ? 'need' : 'have', why: s.p.out ? 'out' : low ? 'low' : '', pantry: s.p.id, got: ticked, low })
+  }
+  for (const x of list?.extra ?? []) { const key = 'x:' + x; items.set(key, { key, name: x, lines: [], state: 'need', why: 'extra', pantry: null, got: got.has(key), low: false }) }
   return [...items.values()].sort((a, b) => norm(a.name).localeCompare(norm(b.name)))
+}
+
+/** The pantry items a recipe's lines name and the kitchen still holds: what cooking it may have used up. */
+export function usedFrom(r: Recipe, pantry: PantryItem[]): PantryItem[] {
+  const keys = new Set(r.ingredients.flatMap(line => readLine(line).map(x => x.key)))
+  return pantry.filter(p => !p.out && [...keys].some(k => covers(keyOf(p.name), k)))
 }
 
 /** What the library calls for most often and the pantry does not hold yet: a quick way to fill the pantry. */

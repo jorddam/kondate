@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { chooseText, cleanUrl, inTurns, readChoices, readTerms, rowsFor, toSend, total, type Product } from './kroger'
 import type { ShopItem } from './shopping'
 
-const row = (key: string, line = '', more: Partial<ShopItem> = {}): ShopItem => ({ key, name: key, lines: line ? [{ recipe: 'r', from: 'R', line }] : [], state: 'need', why: '', pantry: null, got: false, ...more })
+const row = (key: string, line = '', more: Partial<ShopItem> = {}): ShopItem => ({ key, name: key, lines: line ? [{ recipe: 'r', from: 'R', line }] : [], state: 'need', why: '', pantry: null, got: false, low: false, ...more })
 const prod = (upc: string, price: number): Product => ({ upc, name: 'P' + upc, brand: '', size: '8 oz', price, regular: price, byWeight: false, stock: '' })
 
 describe('the Kroger cart', () => {

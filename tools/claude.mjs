@@ -99,6 +99,7 @@ Jordan's cart rules (21 Dec 2026):
      (21 Dec 2026: about 70 Kroger searches in a few minutes got the tab refused half way through.)`)
   const show = (title, a) => console.log(`\n${title}: ${a?.length ? a.join(', ') : '(none)'}`)
   show('Pantry, in stock (leave off the cart unless listed under "buy anyway")', pantry.filter(p => !p.out).map(p => p.name))
+  show('Pantry, running low (still in stock: buy only if also under "buy anyway")', pantry.filter(p => p.low && !p.out).map(p => p.name))
   show('Pantry, run out (buy)', pantry.filter(p => p.out).map(p => p.name))
   show('Marked "have it" for this shop (leave off)', list?.deleted ? [] : list?.have)
   show('In the pantry but buy anyway', list?.deleted ? [] : list?.need)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blank } from './merge'
-import { asText, buildList, keyOf, readLine, staples, storeOf } from './shopping'
+import { asText, buildList, keyOf, readLine, staples, storeOf, usedFrom } from './shopping'
 import type { PantryItem, Recipe, ShopList } from './types'
 
 const recipe = (id: string, name: string, ingredients: string[]) => ({ ...(blank('recipe', id) as Recipe), name, ingredients })
@@ -73,5 +73,22 @@ describe('where things are bought', () => {
     const text = asText(items, stores)
     expect(text.indexOf('Walmart:')).toBe(0); expect(text).toContain('Saraga:'); expect(text).not.toContain('Kroger:')
     expect(text.split('Saraga:')[1]).toMatch(/curry/i); expect(text).not.toMatch(/- salt/i)
+  })
+  it('a low pantry item stays off the list but is flagged, and is bought once he says so', () => {
+    const meals = [recipe('r-l', 'Rice bowl', ['1 cup rice', '2 tbsp soy sauce'])]
+    const stock = [{ ...pantry('rice'), low: true }, pantry('soy sauce'), { ...pantry('cumin'), low: true }, pantry('paprika')]
+    const by = (l?: ShopList) => Object.fromEntries(buildList(meals, stock, l).map(i => [i.key, `${i.state}:${i.why}:${i.low}`]))
+    expect(by()).toEqual({ rice: 'have:pantry:true', 'soy sauce': 'have:pantry:false', cumin: 'have:low:true' })
+    expect(by({ ...(blank('list', 'l-x') as ShopList), need: ['rice', 'cumin'] })).toMatchObject({ rice: 'need::true', cumin: 'need:low:true' })
+  })
+  it('a ticked row stays on the list after the pantry is back in stock', () => {
+    const meals = [recipe('r-l', 'Rice bowl', ['1 cup rice'])], list = { ...(blank('list', 'l-x') as ShopList), got: ['rice', 'cumin'] }
+    const items = buildList(meals, [pantry('rice'), pantry('cumin'), pantry('salt')], list)
+    expect(items.map(i => [i.key, i.state, i.got])).toEqual([['cumin', 'need', true], ['rice', 'need', true]])
+  })
+  it('a run-out item is low to nobody', () => { expect(buildList([], [{ ...pantry('rice', true), low: true }], undefined)[0]).toMatchObject({ why: 'out', low: false, state: 'need' }) })
+  it('names what a recipe used from the pantry', () => {
+    const r = recipe('r-u', 'X', ['2 tablespoons light olive oil', '1 red bell pepper', '2 cloves garlic, minced', 'Sauce:', '1 tsp cumin'])
+    expect(usedFrom(r, [pantry('olive oil'), pantry('pepper'), pantry('garlic'), pantry('cumin', true), pantry('rice')]).map(p => p.name)).toEqual(['olive oil', 'garlic'])
   })
 })

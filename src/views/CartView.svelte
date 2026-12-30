@@ -2,7 +2,7 @@
   // The Kroger cart: choose the rows, let Claude pick products from the store's own search, check them, then add.
   // Nothing reaches the cart before "Add to my Kroger cart" is pressed, and nothing here can order.
   import { onMount } from 'svelte'
-  import { data, editList, listId } from '../lib/store.svelte'
+  import { data, listId, tickGot } from '../lib/store.svelte'
   import { buildList } from '../lib/shopping'
   import { planSubs } from '../lib/subs'
   import { AiError, aiKey, ask } from '../lib/ai'
@@ -63,10 +63,11 @@
     problem = ''; phase = 'add'
     try {
       await addToCart(what)
-      const keys = lines.filter(l => l.on && l.at >= 0).map(l => l.key)
+      const keys = lines.filter(l => l.on && l.at >= 0).map(l => l.key), bought = items.filter(i => keys.includes(i.key))
       added = what.length; spent = total(lines); missing = lines.filter(l => !keys.includes(l.key)).map(l => l.name)
       // ticked off the list, so a second press, here or on another device, does not add them twice
-      editList(plan?.id ?? null, { got: [...new Set([...(list?.got ?? []), ...keys])] })
+      // (and anything the pantry had as low or run out is back in stock)
+      tickGot(plan?.id ?? null, bought, true)
       phase = 'done'
     } catch (e) {
       problem = say(e); phase = 'check'

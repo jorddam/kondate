@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { choosePlan, cookMeal, data, dropPlan, finishPlan, setSub, swapMeal, today } from '../lib/store.svelte'
+  import { choosePlan, cookMeal, usesPantry, data, dropPlan, finishPlan, setSub, swapMeal, today } from '../lib/store.svelte'
   import { batchText, expand, nextChoice, planSubs, type Sub } from '../lib/subs'
   import { covered, GROUP_NAMES, pool, suggest, type Offer } from '../lib/planner'
   import { minutes, servingText, totalMin } from '../lib/queries'
-  import { back, go } from '../lib/ui.svelte'
+  import { ui, back, go } from '../lib/ui.svelte'
   import type { Group, Id, PlanSet, Recipe } from '../lib/types'
   import Icon from '../components/Icon.svelte'
   import Photo from '../components/Photo.svelte'
@@ -87,7 +87,7 @@
               <span class="txt"><b>{r && !r.deleted ? r.name : 'This recipe was deleted'}</b>{#if r}<small>{meta(r)}</small>{/if}</span>
             </button>
             <button class="btn ghost" onclick={() => (swapping = id)} disabled={done}>Swap</button>
-            <button class="tick" class:on={done} onclick={() => cookMeal(current.id, id)} aria-pressed={done} aria-label={done ? 'Cooked' : 'Mark as cooked'}>{#if done}<Icon name="check" size={18} />{/if}</button>
+            <button class="tick" class:on={done} onclick={() => { cookMeal(current.id, id); if (!done && usesPantry(id)) ui.used = id }} aria-pressed={done} aria-label={done ? 'Cooked' : 'Mark as cooked'}>{#if done}<Icon name="check" size={18} />{/if}</button>
           </li>
         {/each}
       </ul>

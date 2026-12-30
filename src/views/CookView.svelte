@@ -6,7 +6,7 @@
 <script lang="ts">
   // Cooking view: one step at a time, with the step before and the step after, the timers on top, and the screen kept on.
   import { onMount, untrack } from 'svelte'
-  import { data, markCooked } from '../lib/store.svelte'
+  import { data, markCooked, usesPantry } from '../lib/store.svelte'
   import { isHeading } from '../lib/queries'
   import { ui, back } from '../lib/ui.svelte'
   import { startTimer } from '../lib/timers.svelte'
@@ -29,7 +29,7 @@
   function to(n: number) { at = Math.max(0, Math.min(steps.length - 1, n)); place.set(id, at); document.querySelector('.cook main')?.scrollTo({ top: 0 }) }
   const next = () => to(i + 1)
   const prev = () => to(i - 1)
-  function cooked() { if (r && !marked) { markCooked(r.id); marked = true } }
+  function cooked() { if (r && !marked) { markCooked(r.id); marked = true; if (usesPantry(r.id)) ui.used = r.id } }
 
   // ---- keep the screen on --------------------------------------------------------------------------------------
   // The Screen Wake Lock: the browser releases it whenever the tab is hidden, so it is asked for again on return.
@@ -48,7 +48,7 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (ui.editing || e.metaKey || e.ctrlKey || e.altKey) return
+    if (ui.editing || ui.used || e.metaKey || e.ctrlKey || e.altKey) return
     const el = e.target as HTMLElement | null
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
     const onButton = el?.tagName === 'BUTTON' && !!root?.contains(el)

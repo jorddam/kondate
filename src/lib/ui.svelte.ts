@@ -11,6 +11,7 @@ export const ui = $state({
   selecting: false,
   picked: [] as Id[],
   editing: null as null | { id: Id | null; draft?: Partial<Recipe> },   // the editor sheet: an id, or null inside it for a new recipe; draft: what the assistant read, to check before saving
+  used: '' as Id,                              // the recipe just cooked, while the "what did it use up" sheet is open
   assist: 'pantry' as 'pantry' | 'cook' | 'recipe',   // which of the assistant's jobs is open
   notice: '',
 })

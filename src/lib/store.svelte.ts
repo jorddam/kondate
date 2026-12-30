@@ -1,9 +1,9 @@
 // Everything the screens show comes from here, and every edit goes through `commit`, which turns it into change
 // records, applies them, saves them, and remembers how to undo them. Sync sends and receives the same records.
-import type { Change, Entity, Id, Op, PantryItem, Plan, PlanIndex, PlanSet, Recipe, ShopList, Store } from './types'
+import type { Change, Entity, Id, Op, PantryItem, Plan, PlanIndex, PlanSet, Recipe, ShopList, Stock, Store } from './types'
 import { STORES_ID } from './types'
 import { INDEX_ID, OPEN_LIST } from './types'
-import { keyOf } from './shopping'
+import { keyOf, usedFrom } from './shopping'
 import { applyOp, applyOps, blank, mergeEntity } from './merge'
 import { Clock } from './hlc'
 import * as db from './db'
@@ -167,6 +167,8 @@ export function finishPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: {
 export function dropPlan(id: Id): void { void commit([{ e: 'plan', k: id, f: { deleted: true } }], 'Plan removed') }
 
 // ---- pantry and shopping list ----
+/** True when cooking this recipe may have used something the pantry holds: the views then ask what is low. */
+export function usesPantry(id: Id): boolean { const r = rec(id); return !!r && usedFrom(r, data().pantry).length > 0 }
 /** Adds something to the pantry. Adding what is already there (even spelled a little differently) changes nothing. Returns false then. */
 export function addPantry(name: string): boolean {
   const n = name.trim().replace(/\s+/g, ' '), key = keyOf(n); if (!key) return false
@@ -175,13 +177,34 @@ export function addPantry(name: string): boolean {
   void commit([{ e: 'pantry', k, f: { deleted: false, name: n, out: false, createdAt: Date.now() } }])
   return true
 }
-export function setOut(id: Id, out: boolean): void { void commit([{ e: 'pantry', k: id, f: { out } }]) }
+/** In stock, running low or run out. Low still counts as in stock; the shopping list only asks about it. */
+export function setStock(id: Id, s: Stock): void { void commit([{ e: 'pantry', k: id, f: { out: s === 'out', low: s === 'low' } }]) }
+export function setOut(id: Id, out: boolean): void { setStock(id, out ? 'out' : 'in') }
 export function removePantry(id: Id): void { void commit([{ e: 'pantry', k: id, f: { deleted: true } }], 'Removed from the pantry') }
 export const listId = (plan: Id | null) => plan ? 'l-' + plan : OPEN_LIST
 /** Changes the decisions kept for a shopping list: pass the fields that change. */
 export function editList(plan: Id | null, fields: Partial<Pick<ShopList, 'have' | 'need' | 'extra' | 'got'>>, label = ''): void {
   const k = listId(plan)
   void commit([{ e: 'list', k, f: { ...(ents.has(k) ? {} : { deleted: false, plan }), ...fields, updatedAt: Date.now() } }], label)
+}
+/** Ticks rows as bought, or unticks them. Buying a pantry item that had run out or run low puts it back in stock;
+ *  what the pantry said before is kept on the list (`was`), so unticking a slip of the finger puts that back too. */
+export function tickGot(plan: Id | null, rows: { key: string; pantry: Id | null }[], on: boolean): void {
+  const k = listId(plan), cur = ents.get(k), list = cur?.type === 'list' && !cur.deleted ? cur : null
+  const got = new Set(list?.got ?? []), was = { ...(list?.was ?? {}) }, changes: Change[] = []
+  for (const r of rows) {
+    const p = r.pantry ? ents.get(r.pantry) : undefined, item = p?.type === 'pantry' && !p.deleted ? p : null
+    if (on) {
+      got.add(r.key)
+      if (item && (item.out || item.low)) { was[r.key] = item.out ? 'out' : 'low'; changes.push({ e: 'pantry', k: item.id, f: { out: false, low: false } }) }
+    } else {
+      got.delete(r.key)
+      if (was[r.key] && item && !item.out && !item.low) changes.push({ e: 'pantry', k: item.id, f: { out: was[r.key] === 'out', low: was[r.key] === 'low' } })
+      delete was[r.key]
+    }
+  }
+  changes.push({ e: 'list', k, f: { ...(ents.has(k) ? {} : { deleted: false, plan }), got: [...got], was, updatedAt: Date.now() } })
+  void commit(changes)
 }
 
 /** Remembers where a thing is bought. Walmart is the usual store, so choosing it forgets the entry. */

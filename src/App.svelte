@@ -12,6 +12,7 @@
   import PantryView from './views/PantryView.svelte'
   import CartView from './views/CartView.svelte'
   import AssistView from './views/AssistView.svelte'
+  import UsedSheet from './components/UsedSheet.svelte'
   import EditSheet from './components/EditSheet.svelte'
   import Toast from './components/Toast.svelte'
 
@@ -38,4 +39,5 @@
 {:else if ui.route === 'cart'}<CartView />
 {:else if ui.route === 'ai'}<AssistView />{/if}
 {#if ui.editing}{#key ui.editing?.id}<EditSheet id={ui.editing?.id ?? null} draft={ui.editing?.draft} />{/key}{/if}
+{#if ui.used}{#key ui.used}<UsedSheet id={ui.used} />{/key}{/if}
 <Toast />

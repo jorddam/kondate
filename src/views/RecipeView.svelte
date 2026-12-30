@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { data, markCooked, removeRecipes, restoreRecipes, setFavorite, setRating } from '../lib/store.svelte'
+  import { data, markCooked, usesPantry, removeRecipes, restoreRecipes, setFavorite, setRating } from '../lib/store.svelte'
   import { isHeading, minutes, servingText, totalMin } from '../lib/queries'
   import { ui, back, go } from '../lib/ui.svelte'
   import { usedIn, usesOf } from '../lib/subs'
@@ -61,7 +61,7 @@
             {#each [1, 2, 3, 4, 5] as n (n)}
               <button class:on={r.rating >= n} onclick={() => setRating(r.id, r.rating === n ? 0 : n)} aria-label={`${n} star${n === 1 ? '' : 's'}`} aria-pressed={r.rating === n} disabled={r.deleted}><Icon name="star" filled={r.rating >= n} /></button>
             {/each}
-            {#if !r.deleted}<button class="btn cooked" onclick={() => markCooked(r.id)}><Icon name="pot" size={18} />Cooked today</button>{/if}
+            {#if !r.deleted}<button class="btn cooked" onclick={() => { markCooked(r.id); if (usesPantry(r.id)) ui.used = r.id }}><Icon name="pot" size={18} />Cooked today</button>{/if}
           </div>
           {#if r.steps.length}<button class="btn primary start" onclick={() => go('c-' + r.id)}><Icon name="play" size={18} />Start recipe</button>{/if}
           {#if r.tags.length}<div class="tags">{#each r.tags as t (t)}<span class="chip">{t}</span>{/each}</div>{/if}

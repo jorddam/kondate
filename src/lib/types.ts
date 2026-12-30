@@ -61,8 +61,11 @@ export interface Plan {
 }
 export const INDEX_ID = 'planning-index'
 
-/** Something kept in the kitchen. A recipe line that names it stays off the shopping list, unless it has run out. */
-export interface PantryItem { id: Id; type: 'pantry'; deleted: boolean; _t: Record<string, string>; name: string; out: boolean; createdAt: number }
+/** Something kept in the kitchen. A recipe line that names it stays off the shopping list, unless it has run out.
+ *  `low` is the step before that: still counted as in stock, but the shopping list asks whether to buy more. No amounts are kept. */
+export interface PantryItem { id: Id; type: 'pantry'; deleted: boolean; _t: Record<string, string>; name: string; out: boolean; low?: boolean; createdAt: number }
+export type Stock = 'in' | 'low' | 'out'
+export const stockOf = (p: PantryItem): Stock => (p.out ? 'out' : p.low ? 'low' : 'in')
 /** The cook's decisions about one shopping list. The lines themselves are worked out from the plan's recipes each time.
  *  Items are named by their key (see `keyOf` in shopping.ts), which reads as plain words: "olive oil". */
 export interface ShopList {
@@ -71,6 +74,7 @@ export interface ShopList {
   have: Id[]                  // keys ticked "have it" for this shop only
   need: Id[]                  // keys the pantry holds but the cook wants bought anyway
   extra: string[]             // things typed in that no recipe asks for
+  was?: Record<string, 'low' | 'out'>   // what the pantry said before a tick put the item back in stock, so unticking can undo it
   got: Id[]                   // keys (or "x:" + an extra) already bought or in the cart
   updatedAt: number
 }

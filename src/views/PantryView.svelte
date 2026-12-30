@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { addPantry, data, removePantry, setOut } from '../lib/store.svelte'
+  import { addPantry, data, removePantry } from '../lib/store.svelte'
   import { staples } from '../lib/shopping'
   import { ui, back, go, notify } from '../lib/ui.svelte'
   import Icon from '../components/Icon.svelte'
+  import StockPick from '../components/StockPick.svelte'
 
   const d = $derived(data())
   const often = $derived(staples(d.recipes, d.pantry, 30))
   const out = $derived(d.pantry.filter(p => p.out).length)
+  const low = $derived(d.pantry.filter(p => p.low && !p.out).length)
   let typed = $state('')
   function add(e: Event) {
     e.preventDefault()
@@ -21,9 +23,9 @@
 <div class="page-layer"><div class="wrap">
   <header>
     <button class="icon-btn" onclick={back} aria-label="Back"><Icon name="left" /></button>
-    <h1>Pantry <small>{d.pantry.length}{#if out}, {out} run out{/if}</small></h1>
+    <h1>Pantry <small>{d.pantry.length}{#if low}, {low} low{/if}{#if out}, {out} run out{/if}</small></h1>
   </header>
-  <p class="lead">What you keep in the kitchen. Recipe lines that name these stay off the shopping list. When something runs out, mark it and it goes on the list.</p>
+  <p class="lead">What you keep in the kitchen. Recipe lines that name these stay off the shopping list. Mark something Low and the list asks whether to buy more; mark it Out and it goes on the list.</p>
 
   <form class="add" onsubmit={add}>
     <input bind:value={typed} placeholder="Add: cumin, soy sauce, rice" aria-label="Add to the pantry" autocapitalize="off" autocomplete="off" enterkeyhint="done" />
@@ -36,7 +38,7 @@
       {#each d.pantry as p (p.id)}
         <li>
           <span class="name" class:gone={p.out}>{p.name}</span>
-          <button class="chip" class:on={p.out} onclick={() => setOut(p.id, !p.out)} aria-pressed={p.out}>{p.out ? 'Run out' : 'In stock'}</button>
+          <StockPick item={p} />
           <button class="icon-btn" onclick={() => removePantry(p.id)} aria-label={`Remove ${p.name} from the pantry`}><Icon name="trash" size={18} /></button>
         </li>
       {/each}
@@ -69,7 +71,6 @@
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .name::first-letter { text-transform: uppercase; }
   .name.gone { color: var(--dim); }
-  .rows .chip { min-height: 2rem; cursor: pointer; }
   .often { margin-top: 2.2rem; }
   .often h2 { font-size: 1rem; font-weight: 700; }
   .often p { font-size: .88rem; margin: .15rem 0 .8rem; }
