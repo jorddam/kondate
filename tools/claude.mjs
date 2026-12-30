@@ -89,7 +89,8 @@ Jordan's cart rules (21 Dec 2026):
   2. Cheapest product that fits the line. Brand does not matter, store brand or not.
   3. Size: the one that fits what the week's recipes need. Take a bigger size only when it is much better value:
      at least 1.75 times the quantity per dollar of the fitting size.
-  4. Nothing found: leave it out and list it. No silent substitutes.
+  4. Not found: offer a popular substitute that does the same job in the dish (30 Dec 2026), and say so beside the item
+     ("substitute: red wine vinegar for sherry vinegar"). Never a silent swap. No good substitute: leave it out and list it.
   5. Show the proposed cart (item, size, quantity, price) in chat before adding anything. Leave what is already in the cart alone.
   6. Stop at the cart. He picks pickup or delivery and checks out.
   7. Go slowly. One page load per item, at least 60 seconds apart at Kroger (30 was refused again after 16 loads) and 15 at Walmart, and no

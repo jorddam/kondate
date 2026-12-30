@@ -19,7 +19,8 @@ export function cleanUrl(text: string): string {
 export function saveHelper(url: string, pass: string): void { put(URL_KEY, url); put(PASS, pass.trim()) }
 export const newPass = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
 
-export interface Product { upc: string; name: string; brand: string; size: string; price: number; regular: number | null; byWeight: boolean; stock: string }
+/** `sub` is set on a product that is not the thing asked for but a common stand-in for it: the name of that stand-in ("red wine vinegar"). */
+export interface Product { upc: string; name: string; brand: string; size: string; price: number; regular: number | null; byWeight: boolean; stock: string; sub?: string }
 export interface KStore { id: string; name: string; address: string }
 export class HelperError extends Error { constructor(message: string, readonly code = '') { super(message) } }
 
@@ -50,12 +51,14 @@ const linesOf = (i: ShopItem) => i.lines.map(l => l.line).join('; ') || i.name
 export const TERMS_TOOL: Tool = {
   name: 'search_words', description: 'Give the words to search a grocery store for, one entry per numbered item, and say which items the pantry already covers.',
   input_schema: { type: 'object', required: ['items', 'have'], properties: {
-    items: { type: 'array', items: { type: 'object', required: ['n', 'q'], properties: { n: { type: 'integer' }, q: { type: 'string', description: 'One to four plain words, as a US grocery store names the product' } } } },
+    items: { type: 'array', items: { type: 'object', required: ['n', 'q', 'alt'], properties: { n: { type: 'integer' }, q: { type: 'string', description: 'One to four plain words, as a US grocery store names the product' },
+      alt: { type: 'array', maxItems: 2, items: { type: 'string' }, description: 'Up to two popular substitutes, each as one to four plain search words, the closest first. Empty when nothing really stands in.' } } } },
     have: { type: 'array', description: 'Items the pantry already covers. Empty when none.', items: { type: 'object', required: ['n', 'p', 'sure'], properties: {
       n: { type: 'integer', description: 'The item number' }, p: { type: 'integer', description: 'The number of the pantry entry that covers it, without the P' }, sure: { type: 'boolean', description: 'true: the same ingredient. false: a stand-in that would probably do.' } } } } } },
 }
 export const TERMS_SYSTEM = `You turn a cook's shopping list into searches for a US grocery store's website.
 For each item give the plainest product name that finds it: "fresh spinach", "scallions" as "green onions", "aubergine" as "eggplant", "juice of 1 lemon" as "lemon". No amounts, no brands, no preparation. Keep a form that matters (dried, fresh, frozen, canned, ground, whole). Give search words for every item.
+Stores often lack the exact thing, so also give "alt": up to two popular substitutes for the item as these recipe lines use it, closest first, the ones a cookbook or a good cook would name. "red wine vinegar" for sherry vinegar, "carrots" for slender heirloom carrots, "pumpkin seeds" for pepitas, "pearl couscous" for fregola, "green lentils" for French green lentils. The everyday form of a fancy ingredient counts. A substitute must do the same job in the dish: never a cooking wine for a vinegar, and never meat, fish or meat broth for something that is none of these. Leave alt empty for staples with no real stand-in (salt, eggs, garlic, lemons, onions).
 A pantry list may follow: what is already in the cook's kitchen. Everything whose name matched the pantry is already off the shopping list, so look for what plain matching missed. Buying something the cook already has is the mistake to prevent.
 List an item under "have" with sure true when a pantry entry is the same ingredient under another name, spelling or wording, or the form any home cook would use for it without a thought (ground nutmeg for freshly grated nutmeg, rice syrup for brown rice syrup, garlic powder for granulated garlic).
 List it with sure false when a pantry entry is a different product that would probably do in this recipe (black soy sauce for dark soy sauce, white wine vinegar for champagne vinegar).
@@ -82,6 +85,27 @@ export function readTerms(ans: unknown, rows: ShopItem[]): string[] {
   return out
 }
 
+const tidy = (x: unknown) => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+/** The substitutes to search for, by row: at most two each, and never the same words as the item's own search. */
+export function readAlts(ans: unknown, rows: ShopItem[], words: string[]): string[][] {
+  const out: string[][] = rows.map(() => []), a = (ans as { items?: unknown })?.items
+  if (Array.isArray(a)) for (const x of a) {
+    const o = (x ?? {}) as { n?: unknown; alt?: unknown }, n = Number(o.n); if (!Number.isInteger(n) || out[n - 1] === undefined || out[n - 1].length || !Array.isArray(o.alt)) continue
+    for (const t of o.alt.map(tidy)) if (t.length > 2 && out[n - 1].length < 2 && t.toLowerCase() !== words[n - 1]?.toLowerCase() && !out[n - 1].some(y => y.toLowerCase() === t.toLowerCase())) out[n - 1].push(t)
+  }
+  return out
+}
+/** One search per row for the thing itself, then one per substitute. */
+export interface Lookup { row: number; q: string; sub: string }
+export const lookups = (words: string[], alts: string[][]): Lookup[] => words.flatMap((q, row) => [{ row, q, sub: '' }, ...(alts[row] ?? []).map(a => ({ row, q: a, sub: a }))])
+/** What was found for each row: the thing itself first, then up to four products of each substitute, marked, with nothing listed twice. */
+export function gather(rows: number, jobs: Lookup[], results: Product[][]): Product[][] {
+  const out: Product[][] = Array.from({ length: rows }, () => [])
+  jobs.forEach((j, k) => { if (!j.sub) out[j.row].push(...(results[k] ?? [])) })
+  jobs.forEach((j, k) => { if (j.sub) out[j.row].push(...(results[k] ?? []).filter(p => !out[j.row].some(x => x.upc === p.upc)).slice(0, 4).map(p => ({ ...p, sub: j.sub }))) })
+  return out
+}
+
 export const CHOOSE_TOOL: Tool = {
   name: 'choose_products', description: 'Choose one product and a quantity for each numbered item.',
   input_schema: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', required: ['n', 'c', 'qty', 'note'], properties: {
@@ -89,7 +113,7 @@ export const CHOOSE_TOOL: Tool = {
     qty: { type: 'integer', description: 'How many to put in the cart' }, note: { type: 'string', description: 'A few words, only when the cook should know something (a different form, slightly short). Usually empty.' } } } } } },
 }
 export const CHOOSE_SYSTEM = `You choose groceries for a home cook from a store's search results, under the cook's own rules:
-1. The product must be the thing the recipe lines ask for, in a form that works. If none is, answer 0. Never swap in something different.
+1. The product must be the thing the recipe lines ask for, in a form that works. Products marked [SUBSTITUTE: …] are a different ingredient that commonly stands in for it. Choose a substitute only when no unmarked product is the thing asked for; then take the one that changes the dish least, and say nothing in the note about it being a substitute (the app says so itself). If nothing fits, marked or not, answer 0. Never choose an unmarked product that is a different thing (a cooking wine is not a vinegar).
 2. Buy enough for all the lines of the item together. Items with no recipe line: one of the usual small size.
 3. Cheapest product that fits. Brand does not matter.
 4. Take the size that fits the need. Take a bigger size only when it gives at least 1.75 times the quantity per dollar of the fitting size.
@@ -97,7 +121,7 @@ export const CHOOSE_SYSTEM = `You choose groceries for a home cook from a store'
 6. Never choose a product with meat, fish or meat broth in it unless the recipe line names that meat or fish.
 ${GUARD}`
 const money = (n: number) => '$' + n.toFixed(2)
-export const chooseText = (rows: ShopItem[], found: Product[][]) => rows.map((r, i) => `ITEM ${i + 1}: ${r.name}\n  needed for: ${linesOf(r)}\n${found[i].map((p, j) => `  ${j + 1}) ${p.name} | ${p.size} | ${money(p.price)}${p.byWeight ? ' (sold by weight)' : ''}`).join('\n') || '  (no results)'}`).join('\n')
+export const chooseText = (rows: ShopItem[], found: Product[][]) => rows.map((r, i) => `ITEM ${i + 1}: ${r.name}\n  needed for: ${linesOf(r)}\n${found[i].map((p, j) => `  ${j + 1}) ${p.sub ? `[SUBSTITUTE: ${p.sub}] ` : ''}${p.name} | ${p.size} | ${money(p.price)}${p.byWeight ? ' (sold by weight)' : ''}`).join('\n') || '  (no results)'}`).join('\n')
 
 export interface CartLine { key: string; name: string; need: string; options: Product[]; at: number; qty: number; note: string; on: boolean; have: Have | null }
 /** The proposed cart. A choice counts only when it points at a product that was really found; at -1 means nothing fits. */
@@ -110,6 +134,8 @@ export function readChoices(ans: unknown, rows: ShopItem[], found: Product[][], 
   })
 }
 /** Rows left out of the cart because the pantry has them: the ones the check was sure of and the cook did not tick back in. */
+/** The substitute a row is set to buy, or '' when it buys the thing itself (or nothing). */
+export const subOf = (l: CartLine) => (l.at >= 0 && l.options[l.at].sub) || ''
 export const leftAtHome = (lines: CartLine[]) => lines.filter(l => !l.on && l.have?.sure)
 export const total = (lines: CartLine[]) => lines.reduce((s, l) => s + (l.on && l.at >= 0 ? l.options[l.at].price * l.qty : 0), 0)
 /** What is sent: one entry per product, so two rows that landed on the same product are added together. */

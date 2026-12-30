@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseText, cleanUrl, inTurns, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
+import { chooseText, cleanUrl, gather, inTurns, lookups, readAlts, subOf, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
 import { blank } from './merge'
 import type { PantryItem } from './types'
 import type { ShopItem } from './shopping'
@@ -45,6 +45,20 @@ describe('the Kroger cart', () => {
     expect(leftAtHome(l).map(x => x.key)).toEqual(['superfine sugar']); expect(total(l)).toBe(6); expect(toSend(l).length).toBe(3)
     l[0].on = true; expect(leftAtHome(l)).toEqual([]); l[2].on = false; expect(leftAtHome(l)).toEqual([])
     expect(readChoices({ items: [] }, rows, found).every(x => x.have === null)).toBe(true)
+  })
+  it('looks for substitutes too, lists them after the thing itself, and says when one is chosen', () => {
+    const rows = [row('sherry vinegar', '3 tbsp sherry vinegar'), row('eggs'), row('pepitas')], words = ['sherry vinegar', 'eggs', 'pepitas']
+    const alts = readAlts({ items: [{ n: 1, q: 'x', alt: ['Red wine vinegar', 'red wine vinegar', ' rice  vinegar ', 'third'] }, { n: 2, q: 'x', alt: ['Eggs', 7, ''] }, { n: 3, q: 'x', alt: 'pumpkin seeds' }, { n: 9, q: 'x', alt: ['nothing'] }, { n: 1, q: 'x', alt: ['later'] }] }, rows, words)
+    expect(alts).toEqual([['Red wine vinegar', 'rice vinegar'], [], []]); expect(readAlts(null, rows, words)).toEqual([[], [], []])
+    const jobs = lookups(words, [['red wine vinegar'], [], ['pumpkin seeds']])
+    expect(jobs.map(j => `${j.row}:${j.q}:${j.sub}`)).toEqual(['0:sherry vinegar:', '0:red wine vinegar:red wine vinegar', '1:eggs:', '2:pepitas:', '2:pumpkin seeds:pumpkin seeds'])
+    const many = [1, 2, 3, 4, 5, 6].map(k => prod('9' + k, k))
+    const found = gather(3, jobs, [[prod('1', 4)], [prod('1', 4), ...many], [prod('2', 3)], [], [prod('3', 5)]])
+    expect(found.map(f => f.map(p => p.upc + (p.sub ? '~' + p.sub : '')))).toEqual([['1', '91~red wine vinegar', '92~red wine vinegar', '93~red wine vinegar', '94~red wine vinegar'], ['2'], ['3~pumpkin seeds']])
+    expect(chooseText(rows, found)).toContain('  2) [SUBSTITUTE: red wine vinegar] P91 | 8 oz | $1.00'); expect(chooseText(rows, found)).toContain('  1) P1 | 8 oz')
+    const l = readChoices({ items: [{ n: 1, c: 2, qty: 1, note: '' }, { n: 2, c: 1, qty: 1, note: '' }, { n: 3, c: 1, qty: 1, note: '' }] }, rows, found)
+    expect(l.map(subOf)).toEqual(['red wine vinegar', '', 'pumpkin seeds']); expect(l.every(x => x.on)).toBe(true)
+    l[0].at = 0; expect(subOf(l[0])).toBe(''); l[2].at = -1; expect(subOf(l[2])).toBe('')
   })
   it('keeps order when working a few at a time', async () => { expect(await inTurns([3, 1, 2], 2, async n => { await new Promise(r => setTimeout(r, n * 3)); return n * 2 })).toEqual([6, 2, 4]) })
 })
