@@ -42,5 +42,5 @@ export default defineConfig({
   base: BASE,
   plugins: [svelte(), serviceWorker()],
   define: { __BUILD__: JSON.stringify(BUILD) },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'helper/**/*.test.js'] },
 })

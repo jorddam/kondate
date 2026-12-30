@@ -4,6 +4,7 @@
   import { ui, go, back, notify, stopSelecting } from '../lib/ui.svelte'
   import { connect, DEFAULT_REPO, disconnect, syncNow, syncStatus } from '../lib/syncer.svelte'
   import { aiKey, aiModel, setAiKey, setAiModel, MODELS, DEFAULT_MODEL } from '../lib/ai'
+  import { cleanUrl, disconnectKroger, helperPass, helperSet, helperStatus, helperUrl, newPass, saveHelper } from '../lib/kroger'
   import Icon from '../components/Icon.svelte'
 
   const d = $derived(data())
@@ -17,6 +18,17 @@
   function keepKey() { setAiKey(key); savedKey = aiKey(); key = ''; if (savedKey) notify('The assistant is ready') }
   function dropKey() { setAiKey(''); savedKey = ''; notify('The key was removed from this device') }
   function pickModel(m: string) { model = m; setAiModel(m || DEFAULT_MODEL) }
+  // the Kroger helper: its address and passphrase, on this device only
+  let hUrl = $state(''), hPass = $state(''), hSet = $state(helperSet()), hNote = $state(''), hBusy = $state(false)
+  async function copyPass(p: string) { try { await navigator.clipboard.writeText(p); notify('Passphrase copied') } catch { notify('This browser would not copy it') } }
+  function makePass() { hPass = newPass(); void copyPass(hPass) }
+  async function keepHelper() {
+    const u = cleanUrl(hUrl); if (!u) { hNote = 'That is not a web address. It looks like kondate-kroger.yourname.workers.dev.'; return }
+    hBusy = true; hNote = ''; saveHelper(u, hPass)
+    try { await helperStatus(); hSet = true; hUrl = hPass = ''; notify('The Kroger helper works') } catch (e) { hNote = (e as Error).message; saveHelper('', '') } finally { hBusy = false }
+  }
+  function dropHelper() { saveHelper('', ''); hSet = false }
+  async function cutKroger() { try { await disconnectKroger(); notify('Kroger is disconnected') } catch (e) { hNote = (e as Error).message } }
   const when = $derived(syncStatus.at ? new Date(syncStatus.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
   function download() {
     const a = document.createElement('a')
@@ -67,6 +79,22 @@
         {#if !listed}<option value="other">{model}</option>{/if}
       </select></div>
     <div class="row"><span class="grow"></span><button class="btn" onclick={() => go('ai')}>Open the assistant</button></div>
+  </section>
+
+  <section class="group"><div class="head">Kroger</div>
+    <p class="note">Adds your shopping list to your Kroger cart. It goes through a small helper that you run on Cloudflare; Claude chooses the products with the key above.</p>
+    {#if hSet}
+      <div class="row"><span class="grow">The helper is set on this device<small>{helperUrl().replace('https://', '')}</small></span><button class="btn ghost" onclick={dropHelper}>Remove</button></div>
+      <div class="row"><span class="grow">Passphrase<small>For setting up another device</small></span><button class="btn" onclick={() => copyPass(helperPass())}>Copy</button></div>
+      <div class="row"><span class="grow">Kroger account<small>Disconnecting applies to all your devices</small></span><button class="btn ghost" onclick={cutKroger}>Disconnect</button></div>
+      <div class="row"><span class="grow"></span><button class="btn" onclick={() => go('cart')}>Open the Kroger cart</button></div>
+    {:else}
+      <label class="stack"><span>Helper address</span><input type="text" bind:value={hUrl} placeholder="kondate-kroger.yourname.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
+      <label class="stack"><span>Passphrase</span><input type="text" bind:value={hPass} autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
+      <p class="note">First device: make a passphrase here and give the same one to Cloudflare as APP_KEY. Other devices: paste the one you have.</p>
+      <div class="row"><button class="btn" onclick={makePass}>Make a passphrase</button><span class="grow"></span><button class="btn primary" onclick={keepHelper} disabled={hBusy || !hUrl.trim() || hPass.trim().length < 16}>{hBusy ? 'Checking…' : 'Save and check'}</button></div>
+    {/if}
+    {#if hNote}<p class="note bad">{hNote}</p>{/if}
   </section>
 
   <section class="group"><div class="head">Your recipes</div>

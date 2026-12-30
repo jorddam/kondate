@@ -87,8 +87,8 @@
       {/each}
     </ul>
     {/each}
-    <p class="hint">To fill a cart, tell Claude in chat: “fill the cart at Walmart”. Claude shows the items and prices first, adds them, and stops at the cart.</p>
-    <div class="foot"><button class="btn" onclick={copy}><Icon name="copy" size={18} />Copy the list</button></div>
+    <p class="hint">The Kroger button shows you the products and prices before anything is added. For Walmart, tell Claude in chat: “fill the cart at Walmart”.</p>
+    <div class="foot"><button class="btn primary" onclick={() => go('cart')}><Icon name="basket" size={18} />Fill my Kroger cart</button><button class="btn" onclick={copy}><Icon name="copy" size={18} />Copy the list</button></div>
   {:else if !have.length}
     <div class="empty"><b>Nothing to buy</b>Dinners you pick for the week put their ingredients here.</div>
   {:else}
@@ -146,7 +146,7 @@
   .warn { color: var(--accent) !important; }
   li.got .txt b { color: var(--dim); text-decoration: line-through; }
   li .btn.ghost { min-height: 2.1rem; padding: 0 .6rem; font-size: .9rem; flex: none; }
-  .foot { margin-top: 1.1rem; }
+  .foot { margin-top: 1.1rem; display: flex; flex-wrap: wrap; gap: .6rem; }
   .have { margin-top: 2rem; }
   .head { display: flex; align-items: center; gap: .35rem; width: 100%; min-height: 2.6rem; border-bottom: 1px solid var(--line); font-weight: 600; text-align: left; }
   .count { color: var(--dim); font-weight: 400; font-size: .85rem; }
