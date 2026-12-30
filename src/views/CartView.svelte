@@ -2,11 +2,11 @@
   // The Kroger cart: choose the rows, let Claude pick products from the store's own search, check them, then add.
   // Nothing reaches the cart before "Add to my Kroger cart" is pressed, and nothing here can order.
   import { onMount } from 'svelte'
-  import { data, listId, tickGot } from '../lib/store.svelte'
+  import { data, editList, listId, tickGot } from '../lib/store.svelte'
   import { buildList } from '../lib/shopping'
   import { planSubs } from '../lib/subs'
   import { AiError, aiKey, ask } from '../lib/ai'
-  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, helperSet, helperStatus, HelperError, inTurns, loginUrl, readChoices, readTerms, rowsFor, searchProducts, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
+  import { addToCart, chooseStore, chooseText, CHOOSE_SYSTEM, CHOOSE_TOOL, findStores, helperSet, helperStatus, HelperError, inTurns, leftAtHome, loginUrl, readChoices, readHave, readTerms, rowsFor, searchProducts, stocked, TERMS_SYSTEM, TERMS_TOOL, termsText, toSend, total, type CartLine, type KStore } from '../lib/kroger'
   import { go } from '../lib/ui.svelte'
   import type { Recipe } from '../lib/types'
   import Icon from '../components/Icon.svelte'
@@ -28,7 +28,8 @@
   let store = $state<KStore | null>(null)
   let problem = $state(''), step = $state(''), unsure = $state(false)
   let zip = $state(''), stores = $state<KStore[]>([]), looking = $state(false)
-  let lines = $state<CartLine[]>([]), added = $state(0), spent = $state(0), missing = $state<string[]>([])
+  let lines = $state<CartLine[]>([]), added = $state(0), spent = $state(0), missing = $state<string[]>([]), home = $state<string[]>([])
+  const aside = $derived(leftAtHome(lines).length)
   const count = $derived(lines.filter(l => l.on && l.at >= 0).length)
   const say = (e: unknown) => (e instanceof HelperError || e instanceof AiError ? e.message : 'Something went wrong. Try again.')
   const usd = (n: number) => '$' + n.toFixed(2)
@@ -47,14 +48,16 @@
 
   async function propose() {
     if (!store || !rows.length) return
-    const mine = $state.snapshot(rows), at = store.id
-    problem = ''; phase = 'work'; step = 'Reading your list'
+    const mine = $state.snapshot(rows), shelf = stocked($state.snapshot(d.pantry)), at = store.id
+    problem = ''; phase = 'work'; step = shelf.length ? 'Reading your list and checking your pantry' : 'Reading your list'
     try {
-      const words = readTerms((await ask<unknown>({ system: TERMS_SYSTEM, text: termsText(mine), tool: TERMS_TOOL })).value, mine)
+      // one request does both: the words to search for, and what the pantry covers under another name
+      const first = (await ask<unknown>({ system: TERMS_SYSTEM, text: termsText(mine, shelf), tool: TERMS_TOOL })).value
+      const words = readTerms(first, mine), have = readHave(first, mine, shelf)
       let n = 0; step = `Looking at Kroger: 0 of ${mine.length}`
       const found = await inTurns(words, 4, w => searchProducts(w, at), () => { step = `Looking at Kroger: ${++n} of ${mine.length}` })
       step = 'Choosing sizes and prices'
-      lines = readChoices((await ask<unknown>({ system: CHOOSE_SYSTEM, text: chooseText(mine, found), tool: CHOOSE_TOOL })).value, mine, found)
+      lines = readChoices((await ask<unknown>({ system: CHOOSE_SYSTEM, text: chooseText(mine, found), tool: CHOOSE_TOOL })).value, mine, found, have)
       unsure = false; phase = 'check'
     } catch (e) { problem = say(e); phase = 'pick' }
   }
@@ -64,10 +67,15 @@
     try {
       await addToCart(what)
       const keys = lines.filter(l => l.on && l.at >= 0).map(l => l.key), bought = items.filter(i => keys.includes(i.key))
-      added = what.length; spent = total(lines); missing = lines.filter(l => !keys.includes(l.key)).map(l => l.name)
+      const atHome = leftAtHome(lines), homeKeys = atHome.map(l => l.key)
+      added = what.length; spent = total(lines); missing = lines.filter(l => !keys.includes(l.key) && !homeKeys.includes(l.key)).map(l => l.name); home = atHome.map(l => `${l.name} (${l.have!.name})`)
       // ticked off the list, so a second press, here or on another device, does not add them twice
       // (and anything the pantry had as low or run out is back in stock)
       tickGot(plan?.id ?? null, bought, true)
+      // what the pantry covers goes to "Already have" for this shop, so the list and the next run stop asking
+      // (a row from a recipe is marked as on hand; one typed in by hand is simply taken off)
+      if (homeKeys.length) { const now = data().lists.get(listId(plan?.id ?? null)), typed = atHome.filter(l => l.key.startsWith('x:')).map(l => l.name)
+        editList(plan?.id ?? null, { have: [...new Set([...(now?.have ?? []), ...homeKeys.filter(k => !k.startsWith('x:'))])], extra: (now?.extra ?? []).filter(x => !typed.includes(x)) }) }
       phase = 'done'
     } catch (e) {
       problem = say(e); phase = 'check'
@@ -115,6 +123,7 @@
     <p class="dim" role="status">{step}…</p>
   {:else if phase === 'check' || phase === 'add'}
     <p class="dim">Nothing is in your cart yet. Untick or change anything, then add.</p>
+    {#if aside}<p class="dim">{aside === 1 ? 'One row is' : `${aside} rows are`} unticked because your pantry has {aside === 1 ? 'it' : 'them'} under another name. Tick {aside === 1 ? 'it' : 'any'} to buy anyway.</p>{/if}
     <ul class="lines">
       {#each lines as l (l.key)}
         <li class:off={!l.on}>
@@ -129,6 +138,7 @@
             {:else}<small class="warn">Not found at this store</small>{/if}
             {#if l.at < 0 && l.options.length}<small class="warn">No result looked right. Pick one if you see it.</small>{/if}
             {#if l.note}<small class="warn">{l.note}</small>{/if}
+            {#if l.have}<small class="home">{l.have.sure ? `Your pantry has ${l.have.name}${l.have.low ? ', running low' : ''}.` : `Your pantry has ${l.have.name}${l.have.low ? ' (running low)' : ''}, which may do. Untick if so.`}</small>{/if}
           </div>
           {#if l.at >= 0}
             <div class="num"><span class="qty"><button onclick={() => (l.qty = Math.max(1, l.qty - 1))} aria-label={`One less ${l.name}`} disabled={l.qty <= 1}>−</button><b>{l.qty}</b><button onclick={() => (l.qty = Math.min(24, l.qty + 1))} aria-label={`One more ${l.name}`}>+</button></span>
@@ -144,6 +154,7 @@
     <div class="box">
       <b>{added} {added === 1 ? 'product is' : 'products are'} in your Kroger cart</b>
       <p>About {usd(spent)} before tax. They are ticked off your shopping list. Check the cart and pay on Kroger's site.</p>
+      {#if home.length}<p>Left out because your pantry has {home.length === 1 ? 'it' : 'them'}: {home.join(', ')}. {home.length === 1 ? 'It is' : 'They are'} off this week's list too.</p>{/if}
       {#if missing.length}<p>Still to get: {missing.join(', ')}.</p>{/if}
       <a class="btn primary" href="https://www.kroger.com/cart" target="_blank" rel="noopener">Open my Kroger cart</a>
       <button class="btn ghost" onclick={() => go('shop')}>Back to the list</button>
@@ -175,7 +186,7 @@
   .lines li.off .txt b, .lines li.off .price { color: var(--dim); }
   .lines input { width: 1.25rem; height: 1.25rem; padding: 0; margin-top: .15rem; accent-color: var(--accent); flex: none; }
   .txt { flex: 1 1 14rem; min-width: 0; display: grid; gap: .2rem; } .txt b::first-letter { text-transform: uppercase; }
-  .txt small { color: var(--dim); font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere; } .txt small.warn { color: var(--warn); margin: 0; }
+  .txt small { color: var(--dim); font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere; } .txt small.warn { color: var(--warn); margin: 0; } .txt small.home { color: var(--accent); }
   .txt select { width: 100%; min-width: 0; margin-top: .2rem; text-overflow: ellipsis; }
   .num { display: flex; align-items: center; gap: .7rem; margin-left: auto; font-variant-numeric: tabular-nums; }
   .qty { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; } .qty button { width: 2.2rem; height: 2.2rem; font-size: 1.1rem; } .qty button:disabled { opacity: .35; } .qty b { min-width: 1.4rem; text-align: center; }

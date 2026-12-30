@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { chooseText, cleanUrl, inTurns, readChoices, readTerms, rowsFor, toSend, total, type Product } from './kroger'
+import { chooseText, cleanUrl, inTurns, leftAtHome, readChoices, readHave, readTerms, rowsFor, stocked, termsText, toSend, total, type Product } from './kroger'
+import { blank } from './merge'
+import type { PantryItem } from './types'
 import type { ShopItem } from './shopping'
 
 const row = (key: string, line = '', more: Partial<ShopItem> = {}): ShopItem => ({ key, name: key, lines: line ? [{ recipe: 'r', from: 'R', line }] : [], state: 'need', why: '', pantry: null, got: false, low: false, ...more })
@@ -27,6 +29,22 @@ describe('the Kroger cart', () => {
   it('joins two rows that chose one product, and leaves out unticked ones', () => {
     const l = readChoices({ items: [{ n: 1, c: 1, qty: 1 }, { n: 2, c: 1, qty: 2 }, { n: 3, c: 1, qty: 1 }] }, [row('a'), row('b'), row('c')], [[prod('1', 2)], [prod('1', 2)], [prod('5', 2)]])
     l[2].on = false; expect(toSend(l)).toEqual([{ upc: '1', quantity: 3 }])
+  })
+  it('checks the list against the pantry, and only believes answers that point at real rows and real pantry entries', () => {
+    const jar = (name: string, more: Partial<PantryItem> = {}): PantryItem => ({ ...(blank('pantry', 'k-' + name.replace(/ /g, '-')) as PantryItem), name, ...more })
+    const shelf = stocked([jar('caster sugar'), jar('black soy sauce', { low: true }), jar('saffron', { out: true }), jar('old', { deleted: true })])
+    expect(shelf.map(p => p.name)).toEqual(['caster sugar', 'black soy sauce'])
+    const rows = [row('superfine sugar', '1 cup superfine sugar'), row('dark soy sauce'), row('eggs'), row('saffron')]
+    expect(termsText(rows, shelf)).toBe('1. superfine sugar: 1 cup superfine sugar\n2. dark soy sauce: dark soy sauce\n3. eggs: eggs\n4. saffron: saffron\n\nPANTRY\nP1. caster sugar\nP2. black soy sauce'); expect(termsText(rows)).not.toContain('PANTRY')
+    const have = readHave({ have: [{ n: 1, p: 1, sure: true }, { n: 2, p: 'P2', sure: false }, { n: 3, p: 9, sure: true }, { n: 9, p: 1, sure: true }, { n: 1, p: 2, sure: true }, { n: 4, p: 1, sure: 'yes' }, null] }, rows, shelf)
+    expect(have).toEqual([{ id: 'k-caster-sugar', name: 'caster sugar', sure: true, low: false }, { id: 'k-black-soy-sauce', name: 'black soy sauce', sure: false, low: true }, null, { id: 'k-caster-sugar', name: 'caster sugar', sure: false, low: false }])
+    expect(readHave('nope', rows, shelf)).toEqual([null, null, null, null]); expect(readHave({ have: [{ n: 1, p: 1, sure: true }] }, rows, [])).toEqual([null, null, null, null])
+    // a row the pantry surely covers starts unticked but keeps its product, so ticking it buys it; an unsure one stays ticked
+    const found = rows.map((_, i) => [prod(String(i), 2)]), l = readChoices({ items: rows.map((_, i) => ({ n: i + 1, c: 1, qty: 1, note: '' })) }, rows, found, have)
+    expect(l.map(x => [x.on, x.at, x.have?.name ?? ''])).toEqual([[false, 0, 'caster sugar'], [true, 0, 'black soy sauce'], [true, 0, ''], [true, 0, 'caster sugar']])
+    expect(leftAtHome(l).map(x => x.key)).toEqual(['superfine sugar']); expect(total(l)).toBe(6); expect(toSend(l).length).toBe(3)
+    l[0].on = true; expect(leftAtHome(l)).toEqual([]); l[2].on = false; expect(leftAtHome(l)).toEqual([])
+    expect(readChoices({ items: [] }, rows, found).every(x => x.have === null)).toBe(true)
   })
   it('keeps order when working a few at a time', async () => { expect(await inTurns([3, 1, 2], 2, async n => { await new Promise(r => setTimeout(r, n * 3)); return n * 2 })).toEqual([6, 2, 4]) })
 })
